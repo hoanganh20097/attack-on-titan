@@ -1,0 +1,286 @@
+-- Combat options, independent of the source configuration.
+Config.Combat = {
+    Hitbox = true,
+    HitboxScale = 2,
+    MaxHitboxSize = 48,
+    ChargeSeconds = 0.5,
+    AttackDistance = 20,
+    ApproachTimeout = 3,
+    ScanInterval = 0.20,
+    AimResponse = 10,
+    MinimumMissionSeconds = 60,
+    TitanFolder = "Titans",
+    PlaceId = 13379208636,
+    UniverseId = 4658598196,
+}
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local player = Players.LocalPlayer
+local env = (type(getgenv) == "function" and getgenv()) or _G
+local C = Config.Combat
+if game.PlaceId ~= C.PlaceId and game.GameId ~= C.UniverseId then
+    warn("[AOTR] Unrecognized place/universe. Aborting.")
+    return
+end
+if type(env.AOTRKaitunStop) == "function" then pcall(env.AOTRKaitunStop) end
+
+local running, enabled, expanded = true, Config["Auto Farm"], C.Hitbox
+local rng = Random.new()
+local original = setmetatable({}, {__mode = "k"})
+local held, connections = {}, {}
+local mouseHeld = false
+local aimTarget, missionStart, lastSeen = nil, nil, nil
+local status = "Waiting for mission"
+local lastStatus = 0
+local fpsBefore, fpsChanged = nil, false
+local keyCodes = {Q=0x51, E=0x45, A=0x41, D=0x44, Space=0x20}
+local vim
+pcall(function() vim = game:GetService("VirtualInputManager") end)
+local nativeKeys = type(keypress) == "function" and type(keyrelease) == "function"
+local nativeMouse = type(mouse1press) == "function" and type(mouse1release) == "function"
+local function setKey(name, down)
+    if (held[name] == true) == down then return end
+    if nativeKeys then
+        if down then keypress(keyCodes[name]) else keyrelease(keyCodes[name]) end
+    elseif vim then
+        vim:SendKeyEvent(down, Enum.KeyCode[name], false, game)
+    else
+        error("No supported keyboard input API")
+    end
+    held[name] = down or nil
+end
+local function setMouse(down)
+    if mouseHeld == down then return end
+    if nativeMouse then
+        if down then mouse1press() else mouse1release() end
+    elseif vim then
+        local pos = UIS:GetMouseLocation()
+        vim:SendMouseButtonEvent(pos.X, pos.Y, 0, down, game, 0)
+    else
+        error("No supported mouse input API")
+    end
+    mouseHeld = down
+end
+local function releaseAll()
+    for _, key in ipairs({"Q","E","A","D","Space"}) do
+        pcall(setKey, key, false)
+    end
+    pcall(setMouse, false)
+    aimTarget = nil
+end
+local function restore()
+    for part, size in pairs(original) do
+        if part.Parent then pcall(function() part.Size = size end) end
+        original[part] = nil
+    end
+end
+local function stop()
+    running, enabled = false, false
+    releaseAll()
+    restore()
+    for _, conn in ipairs(connections) do conn:Disconnect() end
+    if fpsChanged and fpsBefore and type(setfpscap) == "function" then
+        pcall(setfpscap, fpsBefore)
+    end
+    print("[AOTR] Unloaded")
+end
+env.AOTRKaitunStop = stop
+env.AOTRKaitunConfig = Config
+
+local function allowed()
+    if not running or not enabled or UIS:GetFocusedTextBox() then return false end
+    if type(isrbxactive) == "function" then
+        local ok, focused = pcall(isrbxactive)
+        if ok and not focused then return false end
+    end
+    return true
+end
+local function pause(sec)
+    local untilTime = os.clock() + sec
+    repeat
+        if not allowed() then return false end
+        task.wait(math.min(0.05, math.max(0, untilTime-os.clock())))
+    until os.clock() >= untilTime
+    return true
+end
+local function rootPart()
+    local character = player.Character
+    if not character then return nil end
+    local h = character:FindFirstChildOfClass("Humanoid")
+    if h and h.Health <= 0 then return nil end
+    return character:FindFirstChild("HumanoidRootPart")
+end
+local function alive(titan)
+    local h = titan:FindFirstChildOfClass("Humanoid")
+    if h and h.Health <= 0 then return false end
+    if titan:GetAttribute("Dead") == true or titan:GetAttribute("Alive") == false then return false end
+    local health = titan:GetAttribute("Health")
+    return type(health) ~= "number" or health > 0
+end
+local function findNape(titan)
+    local hitboxes = titan:FindFirstChild("Hitboxes")
+    local hit = hitboxes and hitboxes:FindFirstChild("Hit")
+    local part = hit and hit:FindFirstChild("Nape")
+    -- Fallback is scoped to the individual Titan model, not the whole world.
+    if not part then part = titan:FindFirstChild("Nape", true) end
+    if part and part:IsA("BasePart") then return part end
+end
+local function scan(root)
+    local folder = Workspace:FindFirstChild(C.TitanFolder)
+    local result = {}
+    if not folder then return result end
+    for _, titan in ipairs(folder:GetChildren()) do
+        if alive(titan) then
+            local part = findNape(titan)
+            if part then
+                if expanded then
+                    if not original[part] then original[part] = part.Size end
+                    local size = original[part] * math.clamp(C.HitboxScale, 1, 4)
+                    local cap = C.MaxHitboxSize
+                    pcall(function()
+                        part.Size = Vector3.new(math.max(original[part].X,math.min(size.X,cap)),math.max(original[part].Y,math.min(size.Y,cap)),math.max(original[part].Z,math.min(size.Z,cap)))
+                    end)
+                end
+                result[#result+1] = {titan=titan, part=part, distance=(root.Position-part.Position).Magnitude}
+            end
+        end
+    end
+    table.sort(result, function(a,b) return a.distance < b.distance end)
+    return result
+end
+local function valid(target)
+    return target and target.part.Parent and target.titan.Parent and alive(target.titan)
+end
+local function distance(target)
+    local root = rootPart()
+    return root and valid(target) and (root.Position-target.part.Position).Magnitude or math.huge
+end
+connections[#connections+1] = RunService.RenderStepped:Connect(function(dt)
+    if not allowed() or not valid(aimTarget) then return end
+    local cam = Workspace.CurrentCamera
+    if not cam then return end
+    local pos = cam.CFrame.Position
+    if (pos-aimTarget.part.Position).Magnitude < 0.05 then return end
+    local target = CFrame.lookAt(pos, aimTarget.part.Position)
+    cam.CFrame = cam.CFrame:Lerp(target, 1-math.exp(-C.AimResponse*dt))
+end)
+
+local function engage(target)
+    if not valid(target) or not allowed() then return end
+    aimTarget = target
+    status = "Aiming"
+    if not pause(0.25) then return end
+    local roll = rng:NextInteger(1, 10)
+    local left, right = roll <= 5 or roll == 10, roll >= 6
+    if distance(target) > C.AttackDistance then
+        status = "ODM approach"
+        if left then setKey("Q", true) end
+        if right then setKey("E", true) end
+        if not pause(0.15) then return end
+        setKey("Space", true)
+        local deadline = os.clock() + C.ApproachTimeout
+        while allowed() and valid(target) and distance(target) > C.AttackDistance and os.clock() < deadline do
+            task.wait(0.05)
+        end
+        setKey("Space", false)
+    end
+    if not allowed() or not valid(target) or distance(target) > C.AttackDistance then return end
+    status = "Charging slash (0.5s)"
+    setMouse(true)
+    local charged = pause(C.ChargeSeconds)
+    setMouse(false)
+    if not charged then return end
+    status = "Slash released"
+    pause(0.20)
+end
+
+local function diagnostic()
+    print("[AOTR] PlaceId",game.PlaceId,"GameId",game.GameId,"PlaceVersion",game.PlaceVersion)
+    local folder = Workspace:FindFirstChild(C.TitanFolder)
+    print("[AOTR] Titan folder:", folder and folder:GetFullName() or "missing")
+    if folder then
+        local count = 0
+        for _, titan in ipairs(folder:GetChildren()) do
+            local part = findNape(titan)
+            print("[AOTR]",titan.Name,part and part:GetFullName() or "nape missing")
+            count = count + 1
+            if count >= 5 then break end
+        end
+    end
+    print("[AOTR] Input:",nativeKeys,nativeMouse,vim ~= nil,"Status:",status)
+    print("[AOTR] UI/remote adapters are not included; progression remains manual.")
+end
+connections[#connections+1] = UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == Enum.KeyCode.F6 then
+        expanded = not expanded
+        if not expanded then restore() end
+        print("[AOTR] Hitbox",expanded)
+    elseif input.KeyCode == Enum.KeyCode.F7 then
+        enabled = not enabled
+        if not enabled then releaseAll(); restore() end
+        print("[AOTR] Combat",enabled)
+    elseif input.KeyCode == Enum.KeyCode.F8 then stop()
+    elseif input.KeyCode == Enum.KeyCode.F9 then diagnostic() end
+end)
+connections[#connections+1] = UIS.WindowFocusReleased:Connect(function()
+    enabled = false
+    releaseAll()
+    restore()
+    print("[AOTR] Paused on focus loss. F7 to resume.")
+end)
+connections[#connections+1] = player.CharacterRemoving:Connect(function() releaseAll(); restore() end)
+
+-- Only change FPS if the executor can also report its original setting.
+if Config["FPS Lock"].Enabled and type(setfpscap) == "function" and type(getfpscap) == "function" then
+    local ok, old = pcall(getfpscap)
+    if ok and type(old) == "number" then
+        fpsBefore = old
+        fpsChanged = pcall(setfpscap, Config["FPS Lock"].Limit)
+    end
+end
+-- Keep 3D rendering on: camera/grapple combat relies on it.
+-- The time below is a local estimate from first observed target, NOT server mission time.
+-- It does not bypass a flag, and cannot prevent other players/objectives ending a mission.
+local function tickCombat()
+    if not allowed() then releaseAll(); return end
+    local root = rootPart()
+    if not root then releaseAll(); return end
+    local targets = scan(root)
+    local now = os.clock()
+    if #targets == 0 then
+        status = "Waiting for Titans / manual mission selection"
+        if lastSeen and now-lastSeen > 5 then missionStart,lastSeen = nil,nil end
+        releaseAll()
+        return
+    end
+    missionStart = missionStart or now
+    lastSeen = now
+    if #targets == 1 and now-missionStart < C.MinimumMissionSeconds then
+        status = "Waiting for local 60-second minimum"
+        releaseAll()
+        return
+    end
+    engage(targets[1])
+    releaseAll()
+end
+
+task.spawn(function()
+    while running do
+        local ok, err = xpcall(tickCombat, debug.traceback)
+        if not ok then
+            releaseAll(); restore(); enabled = false
+            warn("[AOTR] Combat paused: "..tostring(err))
+        end
+        if os.clock()-lastStatus > 10 then
+            print("[AOTR]",status, enabled and "ON" or "OFF")
+            lastStatus = os.clock()
+        end
+        task.wait(C.ScanInterval)
+    end
+end)
+print("[AOTR] Combat prototype loaded. F6 hitbox, F7 combat, F8 unload, F9 diagnostics.")
+print("[AOTR] Mission creation, reward claim, progression, inventory, purchases, webhooks and game-update detection are NOT implemented.")
