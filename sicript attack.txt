@@ -1,3 +1,142 @@
+-- AOTR Kaitun prototype | 2026-12-06
+-- Client combat only; not tested in AOTR. No remote names guessed.
+-- F6: hitbox | F7: combat on/off | F8: unload | F9: diagnostics
+-- Game rules may prohibit automation. No anti-ban guarantee.
+
+local Config = {
+    -- ===== Start =====
+    ["Kaitun Mode"] = true,               -- no menu, the AFK screen stays up (false = the normal menu)
+    ["Auto Farm"] = true,                 -- start farming as soon as the hub loads
+    ["Titan Farm"] = false,               -- shift into your titan when the bar is full and fight as the titan (serum + Titan Shifting)
+    -- ["Slot"] = "A",                    -- character slot: "Last Used", "A", "B" or "C"
+    ["Weapon"] = "Auto",                  -- "Auto" (the hub picks and switches), "Blades" or "Thunder Spears" (always that one)
+
+    -- ===== Farm =====
+    ["Farm"] = {
+        ["Mode"] = "Mission",             -- "Mission", "Wave" or "Raid"
+        ["Mission"] = "Chapel",           -- "Highest EXP", "Reward Boost", or a map / raid name (see Choices)
+        ["Objectives"] = { "Skirmish" },  -- missions only, e.g. { "Skirmish", "Defend" }. {} = Skirmish (see Choices)
+        ["Difficulty"] = "Auto Highest Unlocked", -- or "Easy", "Normal", "Hard", "Severe", "Aberrant", "Freedom"
+        ["Modifiers"] = { "No Perks", "No Skills", "No Memories", "Nightmare", "Oddball", "Injury Prone", "Chronic Injuries", "Fog", "Glass Cannon", "Time Trial", "Fatigue", "Evolution" }, -- {} = no modifiers, "Auto (paying modifiers)" or names (see Choices)
+        ["Cut At Streak"] = 5000,            -- 0 = off. At this kill streak (each mission within 20%) a titan takes the character down, so the streak resets
+    },
+
+    -- ===== Safe Farm =====
+    ["Safe Farm"] = {
+        ["Safe Time"] = 60,               -- shortest run in seconds (60-180). Skipped while the account has no flag
+    },
+
+    -- ===== Party =====
+    ["Party"] = {
+        -- ["Role"] = "Solo",             -- "Solo", "Leader" or "Member"
+        -- ["Accounts"] = "",             -- Roblox usernames, comma separated (Leader: allowed in the room, Member: the one to follow)
+        ["Private Server Code"] = "",     -- an AOTR VIP Server code to join from the Main Menu. "" = public lobby
+    },
+
+    -- ===== Prestige =====
+    ["Prestige"] = {
+        ["Enabled"] = true,               -- prestige as soon as it is ready
+        ["Boost"] = "Gold",               -- "Luck", "EXP" or "Gold"
+        ["Gold"] = {                      -- Gold to keep before prestiging to that level (0 = no minimum)
+            [1] = "1M",                   -- numbers or text with K / M / B, e.g. 500000, "500K", "1.5M"
+            [2] = "1M",
+            [3] = "600M",
+            [4] = "800M",
+            [5] = "1B",
+        },
+    },
+
+    -- ===== Upgrades and skills =====
+    ["Upgrades"] = {
+        ["Enabled"] = true,               -- spend Gold on weapon upgrades
+        -- ["Categories"] = { "ODM Damage" }, -- names (see Choices), {} = all
+    },
+    ["Skill Tree"] = {
+        ["Enabled"] = true,
+        ["Titan Shifting"] = false,       -- unlocks Titan Shifting and puts it on the hotbar (needs a serum)
+        ["Family Skills"] = true,         -- unlocks your family skills and puts them on the hotbar
+        ["Equip"] = false,                -- puts the Hotbar skills on once unlocked
+        -- ["Hotbar"] = { "Blade Dance", "Hand Grinder" }, -- up to 5 skill names (see Choices)
+        -- ["Offense"] = "Drill Thrust / Hellfire Barrage", -- or "Rising Slash / Dual Shot" (Blades / Thunder Spears pair), "Off" = skip
+        -- ["Defense"] = "Tank",          -- "Health" or "Tank", "Off" = skip
+        -- ["Support"] = "Regen",         -- "Cooldown" or "Regen", "Off" = skip
+    },
+
+    -- ===== Perks =====
+    ["Perks"] = {
+        ["Equip Best"] = true,            -- put on the best perk for each slot
+        ["Enhance"] = true,               -- level up the equipped perks with spare perks
+        ["Enhance With"] = { "Common", "Rare", "Epic" }, -- rarities used as material: "Common", "Rare", "Epic", "Legendary", "Mythic", "Divine"
+        ["Sell"] = false,
+        ["Sell Rarities"] = { "Common" }, -- "Common", "Rare", "Epic", "Legendary", "Mythic", "Divine"
+    },
+    ["Forge"] = {
+        ["Enabled"] = true,              -- forge perks into a higher rarity
+        ["Into"] = "Mythic",              -- "Rare", "Epic", "Legendary" or "Mythic"
+        ["With"] = { "Legendary" }, -- rarities used ("Common", "Rare", "Epic", "Legendary")
+    },
+
+    -- ===== Family (Main Menu only, Normal spins you already own) =====
+    ["Family"] = {
+        ["Enabled"] = false,              -- false = keep your spins
+        ["Select"] = { "Fritz", "Ackerman", "Yeager" }, -- stop when one of these is rolled (family names: see Choices)
+        ["Lucky Spins"] = false,          -- true = also roll the Lucky spins you own, before the Normal ones
+    },
+
+    -- ===== Quests and codes =====
+    ["Thunder Spear Questline"] = false,   -- needs "Weapon" = "Auto" or "Thunder Spears"
+    ["Auto Shiki"] = false,               -- works toward Apex (64 achievements), rolls a Legendary+ family for Type O
+    ["Codes"] = true,                     -- redeem every code once
+
+    -- ===== Boosts =====
+    ["Boosts"] = {
+        ["Use"] = true,                   -- use a boost you own when it runs out
+        ["Use Kinds"] = { "Gold" },       -- "XP", "Gold", "Luck"
+        ["Buy"] = true,                   -- buy boosts in the shop
+        ["Buy Kinds"] = { "Gold" },       -- "XP", "Gold", "Luck"
+        ["Buy With"] = { "Gems" },        -- "Shards", "Pumpkins", "Gems"
+    },
+
+    -- ===== Titan shifter =====
+    ["Mastery"] = {
+        ["Equip Serum"] = false,          -- equips the serum below if you own one
+        ["Serum"] = "Attack",             -- "Attack", "Armored", "Female" or "Colossal"
+        ["Equip Shifter Skills"] = false, -- titan hotbar of the equipped serum, Eject left off
+        -- ["Shifter Skills"] = { "Side Kick", "Roundhouse Kick" }, -- up to 5 (see Choices), {} = its first 5 active skills
+        ["Resonance"] = false,            -- Shards of the equipped titan, up to Resonance 6
+        ["Ascendant Ticket"] = false,     -- maxes titan skills, only at Resonance 6
+    },
+
+    -- ===== Artifacts and memories =====
+    ["Artifacts"] = {
+        ["Equip"] = true,
+        ["Focus"] = "Gold",             -- "Combat", "Gold", "XP" or "Luck"
+        ["Roll"] = false,
+        ["Keep Stats"] = { "Crit Chance", "Crit Damage", "ODM Damage" }, -- keep a roll with these stats (see Choices)
+    },
+    ["Memories"] = {
+        ["Roll"] = false,
+        ["Use Items"] = { "Memory Scroll" }, -- "Memory Scroll", "Lazurite Ticket", "Amethyst Ticket"
+        -- ["Wanted"] = { "Blood Awakening" }, -- memory names (see Choices)
+    },
+
+    -- ===== Webhook =====
+    ["Webhook"] = {
+        ["Enabled"] = true,
+        -- ["URL"] = "",                  -- https://discord.com/api/webhooks/... (stays on your PC)
+        -- ["Reward Ping"] = { "Attack Serum", "Armored Serum" }, -- ping on these rewards (see Choices)
+    },
+
+    -- ===== PC =====
+    ["Performance Farm"] = true,          -- turn off 3D rendering to save the PC (white screen)
+    ["FPS Lock"] = {
+        ["Enabled"] = true,
+        ["Limit"] = 15,                   -- 5-240
+    },
+    ["Stop On Game Update"] = true,       -- unload when AOTR updated since your last farm
+}
+
+
 -- Combat options, independent of the source configuration.
 Config.Combat = {
     Hitbox = true,
