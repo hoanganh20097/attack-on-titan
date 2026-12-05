@@ -1,9 +1,37 @@
--- AOTR Config Audit | offline / read-only
--- Original config preserved; no remote calls, executor APIs or gameplay actions.
--- Run with standard Lua or as a Studio test script. This is NOT a Kaitun engine.
+-- AOTR v1.2.3 - startup and Stats UI isolation
+if type(print) == "function" then print("[AOTR BOOT 1.2.3] Full Lua file started") end
+local warn = type(warn) == "function" and warn or print
+if type(pcall) ~= "function" then
+    if warn then warn("[AOTR BOOT] pcall unavailable") end
+    return
+end
+if game == nil then
+    warn("[AOTR BOOT] Roblox environment unavailable")
+    return
+end
+local bootStage = "Config"
+local function traceError(err)
+    local message = tostring(err)
+    if type(debug) == "table" and type(debug.traceback) == "function" then
+        local ok, trace = pcall(debug.traceback, message, 2)
+        if ok then return trace end
+    end
+    return message
+end
+local function protect(fn)
+    if type(xpcall) == "function" then return xpcall(fn, traceError) end
+    return pcall(fn)
+end
+local bootCleanup
+local bootOK, bootError = protect(function()
+-- AOTR Kaitun prototype v1.2 | Stats UI + Hover Lock | 2026-12-06
+-- Client combat only; not tested in AOTR. No remote names guessed.
+-- F6: hitbox | F7: combat on/off | F8: unload | F9: diagnostics
+-- Game rules may prohibit automation. No anti-ban guarantee.
+
 local Config = {
     -- ===== Start =====
-    ["Kaitun Mode"] = true,               -- no menu, the AFK screen stays up (false = the normal menu)
+    ["Kaitun Mode"] = true,               -- start on the Stats panel in this prototype
     ["Auto Farm"] = true,                 -- start farming as soon as the hub loads
     ["Titan Farm"] = false,               -- shift into your titan when the bar is full and fight as the titan (serum + Titan Shifting)
     -- ["Slot"] = "A",                    -- character slot: "Last Used", "A", "B" or "C"
@@ -66,31 +94,3 @@ local Config = {
         ["Enhance"] = true,               -- level up the equipped perks with spare perks
         ["Enhance With"] = { "Common", "Rare", "Epic" }, -- rarities used as material: "Common", "Rare", "Epic", "Legendary", "Mythic", "Divine"
         ["Sell"] = false,
-        ["Sell Rarities"] = { "Common" }, -- "Common", "Rare", "Epic", "Legendary", "Mythic", "Divine"
-    },
-    ["Forge"] = {
-        ["Enabled"] = true,              -- forge perks into a higher rarity
-        ["Into"] = "Mythic",              -- "Rare", "Epic", "Legendary" or "Mythic"
-        ["With"] = { "Legendary" }, -- rarities used ("Common", "Rare", "Epic", "Legendary")
-    },
-
-    -- ===== Family (Main Menu only, Normal spins you already own) =====
-    ["Family"] = {
-        ["Enabled"] = false,              -- false = keep your spins
-        ["Select"] = { "Fritz", "Ackerman", "Yeager" }, -- stop when one of these is rolled (family names: see Choices)
-        ["Lucky Spins"] = false,          -- true = also roll the Lucky spins you own, before the Normal ones
-    },
-
-    -- ===== Quests and codes =====
-    ["Thunder Spear Questline"] = false,   -- needs "Weapon" = "Auto" or "Thunder Spears"
-    ["Auto Shiki"] = false,               -- works toward Apex (64 achievements), rolls a Legendary+ family for Type O
-    ["Codes"] = true,                     -- redeem every code once
-
-    -- ===== Boosts =====
-    ["Boosts"] = {
-        ["Use"] = true,                   -- use a boost you own when it runs out
-        ["Use Kinds"] = { "Gold" },       -- "XP", "Gold", "Luck"
-        ["Buy"] = true,                   -- buy boosts in the shop
-        ["Buy Kinds"] = { "Gold" },       -- "XP", "Gold", "Luck"
-        ["Buy With"] = { "Gems" },        -- "Shards", "Pumpkins", "Gems"
-    },
