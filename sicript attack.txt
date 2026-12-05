@@ -1,589 +1,3 @@
--- AOTR v1.2.1 diagnostic build (startup instrumentation only)
-print("[AOTR BOOT] Full Lua file started")
-local bootStage = "Config"
-local function traceError(err)
-    local message = tostring(err)
-    if type(debug) == "table" and type(debug.traceback) == "function" then
-        local ok, trace = pcall(debug.traceback, message, 2)
-        if ok then return trace end
-    end
-    return message
-end
-local bootOK, bootError = xpcall(function()
--- AOTR Kaitun prototype v1.2 | Stats UI + Hover Lock | 2026-12-06
--- Client combat only; not tested in AOTR. No remote names guessed.
--- F6: hitbox | F7: combat on/off | F8: unload | F9: diagnostics
--- Game rules may prohibit automation. No anti-ban guarantee.
-
-local Config = {
-    -- ===== Start =====
-    ["Kaitun Mode"] = true,               -- start on the Stats panel in this prototype
-    ["Auto Farm"] = true,                 -- start farming as soon as the hub loads
-    ["Titan Farm"] = false,               -- shift into your titan when the bar is full and fight as the titan (serum + Titan Shifting)
-    -- ["Slot"] = "A",                    -- character slot: "Last Used", "A", "B" or "C"
-    ["Weapon"] = "Auto",                  -- "Auto" (the hub picks and switches), "Blades" or "Thunder Spears" (always that one)
-
-    -- ===== Farm =====
-    ["Farm"] = {
-        ["Mode"] = "Mission",             -- "Mission", "Wave" or "Raid"
-        ["Mission"] = "Chapel",           -- "Highest EXP", "Reward Boost", or a map / raid name (see Choices)
-        ["Objectives"] = { "Skirmish" },  -- missions only, e.g. { "Skirmish", "Defend" }. {} = Skirmish (see Choices)
-        ["Difficulty"] = "Auto Highest Unlocked", -- or "Easy", "Normal", "Hard", "Severe", "Aberrant", "Freedom"
-        ["Modifiers"] = { "No Perks", "No Skills", "No Memories", "Nightmare", "Oddball", "Injury Prone", "Chronic Injuries", "Fog", "Glass Cannon", "Time Trial", "Fatigue", "Evolution" }, -- {} = no modifiers, "Auto (paying modifiers)" or names (see Choices)
-        ["Cut At Streak"] = 5000,            -- 0 = off. At this kill streak (each mission within 20%) a titan takes the character down, so the streak resets
-    },
-
-    -- ===== Safe Farm =====
-    ["Safe Farm"] = {
-        ["Safe Time"] = 60,               -- shortest run in seconds (60-180). Skipped while the account has no flag
-    },
-
-    -- ===== Party =====
-    ["Party"] = {
-        -- ["Role"] = "Solo",             -- "Solo", "Leader" or "Member"
-        -- ["Accounts"] = "",             -- Roblox usernames, comma separated (Leader: allowed in the room, Member: the one to follow)
-        ["Private Server Code"] = "",     -- an AOTR VIP Server code to join from the Main Menu. "" = public lobby
-    },
-
-    -- ===== Prestige =====
-    ["Prestige"] = {
-        ["Enabled"] = true,               -- prestige as soon as it is ready
-        ["Boost"] = "Gold",               -- "Luck", "EXP" or "Gold"
-        ["Gold"] = {                      -- Gold to keep before prestiging to that level (0 = no minimum)
-            [1] = "1M",                   -- numbers or text with K / M / B, e.g. 500000, "500K", "1.5M"
-            [2] = "1M",
-            [3] = "600M",
-            [4] = "800M",
-            [5] = "1B",
-        },
-    },
-
-    -- ===== Upgrades and skills =====
-    ["Upgrades"] = {
-        ["Enabled"] = true,               -- spend Gold on weapon upgrades
-        -- ["Categories"] = { "ODM Damage" }, -- names (see Choices), {} = all
-    },
-    ["Skill Tree"] = {
-        ["Enabled"] = true,
-        ["Titan Shifting"] = false,       -- unlocks Titan Shifting and puts it on the hotbar (needs a serum)
-        ["Family Skills"] = true,         -- unlocks your family skills and puts them on the hotbar
-        ["Equip"] = false,                -- puts the Hotbar skills on once unlocked
-        -- ["Hotbar"] = { "Blade Dance", "Hand Grinder" }, -- up to 5 skill names (see Choices)
-        -- ["Offense"] = "Drill Thrust / Hellfire Barrage", -- or "Rising Slash / Dual Shot" (Blades / Thunder Spears pair), "Off" = skip
-        -- ["Defense"] = "Tank",          -- "Health" or "Tank", "Off" = skip
-        -- ["Support"] = "Regen",         -- "Cooldown" or "Regen", "Off" = skip
-    },
-
-    -- ===== Perks =====
-    ["Perks"] = {
-        ["Equip Best"] = true,            -- put on the best perk for each slot
-        ["Enhance"] = true,               -- level up the equipped perks with spare perks
-        ["Enhance With"] = { "Common", "Rare", "Epic" }, -- rarities used as material: "Common", "Rare", "Epic", "Legendary", "Mythic", "Divine"
-        ["Sell"] = false,
-        ["Sell Rarities"] = { "Common" }, -- "Common", "Rare", "Epic", "Legendary", "Mythic", "Divine"
-    },
-    ["Forge"] = {
-        ["Enabled"] = true,              -- forge perks into a higher rarity
-        ["Into"] = "Mythic",              -- "Rare", "Epic", "Legendary" or "Mythic"
-        ["With"] = { "Legendary" }, -- rarities used ("Common", "Rare", "Epic", "Legendary")
-    },
-
-    -- ===== Family (Main Menu only, Normal spins you already own) =====
-    ["Family"] = {
-        ["Enabled"] = false,              -- false = keep your spins
-        ["Select"] = { "Fritz", "Ackerman", "Yeager" }, -- stop when one of these is rolled (family names: see Choices)
-        ["Lucky Spins"] = false,          -- true = also roll the Lucky spins you own, before the Normal ones
-    },
-
-    -- ===== Quests and codes =====
-    ["Thunder Spear Questline"] = false,   -- needs "Weapon" = "Auto" or "Thunder Spears"
-    ["Auto Shiki"] = false,               -- works toward Apex (64 achievements), rolls a Legendary+ family for Type O
-    ["Codes"] = true,                     -- redeem every code once
-
-    -- ===== Boosts =====
-    ["Boosts"] = {
-        ["Use"] = true,                   -- use a boost you own when it runs out
-        ["Use Kinds"] = { "Gold" },       -- "XP", "Gold", "Luck"
-        ["Buy"] = true,                   -- buy boosts in the shop
-        ["Buy Kinds"] = { "Gold" },       -- "XP", "Gold", "Luck"
-        ["Buy With"] = { "Gems" },        -- "Shards", "Pumpkins", "Gems"
-    },
-
-    -- ===== Titan shifter =====
-    ["Mastery"] = {
-        ["Equip Serum"] = false,          -- equips the serum below if you own one
-        ["Serum"] = "Attack",             -- "Attack", "Armored", "Female" or "Colossal"
-        ["Equip Shifter Skills"] = false, -- titan hotbar of the equipped serum, Eject left off
-        -- ["Shifter Skills"] = { "Side Kick", "Roundhouse Kick" }, -- up to 5 (see Choices), {} = its first 5 active skills
-        ["Resonance"] = false,            -- Shards of the equipped titan, up to Resonance 6
-        ["Ascendant Ticket"] = false,     -- maxes titan skills, only at Resonance 6
-    },
-
-    -- ===== Artifacts and memories =====
-    ["Artifacts"] = {
-        ["Equip"] = true,
-        ["Focus"] = "Gold",             -- "Combat", "Gold", "XP" or "Luck"
-        ["Roll"] = false,
-        ["Keep Stats"] = { "Crit Chance", "Crit Damage", "ODM Damage" }, -- keep a roll with these stats (see Choices)
-    },
-    ["Memories"] = {
-        ["Roll"] = false,
-        ["Use Items"] = { "Memory Scroll" }, -- "Memory Scroll", "Lazurite Ticket", "Amethyst Ticket"
-        -- ["Wanted"] = { "Blood Awakening" }, -- memory names (see Choices)
-    },
-
-    -- ===== Webhook =====
-    ["Webhook"] = {
-        ["Enabled"] = true,
-        -- ["URL"] = "",                  -- https://discord.com/api/webhooks/... (stays on your PC)
-        -- ["Reward Ping"] = { "Attack Serum", "Armored Serum" }, -- ping on these rewards (see Choices)
-    },
-
-    -- ===== PC =====
-    ["Performance Farm"] = true,          -- turn off 3D rendering to save the PC (white screen)
-    ["FPS Lock"] = {
-        ["Enabled"] = true,
-        ["Limit"] = 15,                   -- 5-240
-    },
-    ["Stop On Game Update"] = true,       -- unload when AOTR updated since your last farm
-}
-
-
--- Combat options, independent of the source configuration.
-Config.Combat = {
-    Hitbox = true,
-    HitboxScale = 2,
-    MaxHitboxSize = 48,
-    ChargeSeconds = 0.5,
-    AttackDistance = 20,
-    HoverEnabled = true,
-    HoverHeight = 30, -- world Y offset above Head center (Nape fallback)
-    HoverTolerance = 4,
-    HoverTimeout = 3,
-    HoverODM = true, -- attempt Q/E and gas while position constraint is active
-    ApproachTimeout = 3,
-    ScanInterval = 0.20,
-    AimResponse = 10,
-    MinimumMissionSeconds = 60,
-    TitanFolder = "Titans",
-    PlaceId = 13379208636,
-    UniverseId = 4658598196,
-}
-
-bootStage = "Services"
-local Players = game:GetService("Players")
-local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
-local player = Players.LocalPlayer
-local env = (type(getgenv) == "function" and getgenv()) or _G
-local C = Config.Combat
-if game.PlaceId ~= C.PlaceId and game.GameId ~= C.UniverseId then
-    warn("[AOTR] Unrecognized place/universe. Aborting.")
-    return
-end
-if type(env.AOTRKaitunStop) == "function" then pcall(env.AOTRKaitunStop) end
-
-local running, enabled, expanded = true, Config["Auto Farm"], C.Hitbox
-bootStage = "Initialize state"
-local rng = Random.new()
-local original = setmetatable({}, {__mode = "k"})
-local held, connections = {}, {}
-local mouseHeld = false
-local aimTarget, missionStart, lastSeen = nil, nil, nil
-local status = "Waiting for mission"
-local lastStatus = 0
-local stats = {started=os.clock(), targets=0, slashReleases=0, fps=0}
-local menuGui
-local hoverEnabled = C.HoverEnabled
-local hoverTarget, hoverRoot, hoverAttachment, hoverConstraint = nil, nil, nil, nil
-local hoverError = nil
-local function clearHover()
-    if hoverConstraint then hoverConstraint:Destroy() end
-    if hoverAttachment then hoverAttachment:Destroy() end
-    hoverTarget, hoverRoot, hoverAttachment, hoverConstraint, hoverError = nil, nil, nil, nil, nil
-end
-local fpsBefore, fpsChanged = nil, false
-local keyCodes = {Q=0x51, E=0x45, A=0x41, D=0x44, Space=0x20}
-local vim
-pcall(function() vim = game:GetService("VirtualInputManager") end)
-local nativeKeys = type(keypress) == "function" and type(keyrelease) == "function"
-local nativeMouse = type(mouse1press) == "function" and type(mouse1release) == "function"
-local function setKey(name, down)
-    if (held[name] == true) == down then return end
-    if nativeKeys then
-        if down then keypress(keyCodes[name]) else keyrelease(keyCodes[name]) end
-    elseif vim then
-        vim:SendKeyEvent(down, Enum.KeyCode[name], false, game)
-    else
-        error("No supported keyboard input API")
-    end
-    held[name] = down or nil
-end
-local function setMouse(down)
-    if mouseHeld == down then return end
-    if nativeMouse then
-        if down then mouse1press() else mouse1release() end
-    elseif vim then
-        local pos = UIS:GetMouseLocation()
-        vim:SendMouseButtonEvent(pos.X, pos.Y, 0, down, game, 0)
-    else
-        error("No supported mouse input API")
-    end
-    mouseHeld = down
-end
-local function releaseAll(keepHover)
-    if not keepHover then clearHover() end
-    for _, key in ipairs({"Q","E","A","D","Space"}) do
-        pcall(setKey, key, false)
-    end
-    pcall(setMouse, false)
-    aimTarget = nil
-end
-local function restore()
-    for part, size in pairs(original) do
-        if part.Parent then pcall(function() part.Size = size end) end
-        original[part] = nil
-    end
-end
-local function stop()
-    running, enabled = false, false
-    releaseAll()
-    restore()
-    for _, conn in ipairs(connections) do conn:Disconnect() end
-    if fpsChanged and fpsBefore and type(setfpscap) == "function" then
-        pcall(setfpscap, fpsBefore)
-    end
-    if menuGui then menuGui:Destroy(); menuGui = nil end
-    print("[AOTR] Unloaded")
-end
-env.AOTRKaitunStop = stop
-env.AOTRKaitunConfig = Config
-
-local function allowed()
-    if not running or not enabled or UIS:GetFocusedTextBox() then return false end
-    if type(isrbxactive) == "function" then
-        local ok, focused = pcall(isrbxactive)
-        if ok and not focused then return false end
-    end
-    return true
-end
-local function pause(sec)
-    local untilTime = os.clock() + sec
-    repeat
-        if not allowed() then return false end
-        task.wait(math.min(0.05, math.max(0, untilTime-os.clock())))
-    until os.clock() >= untilTime
-    return true
-end
-local function rootPart()
-    local character = player.Character
-    if not character then return nil end
-    local h = character:FindFirstChildOfClass("Humanoid")
-    if h and h.Health <= 0 then return nil end
-    return character:FindFirstChild("HumanoidRootPart")
-end
-local function alive(titan)
-    local h = titan:FindFirstChildOfClass("Humanoid")
-    if h and h.Health <= 0 then return false end
-    if titan:GetAttribute("Dead") == true or titan:GetAttribute("Alive") == false then return false end
-    local health = titan:GetAttribute("Health")
-    return type(health) ~= "number" or health > 0
-end
-local function findNape(titan)
-    local hitboxes = titan:FindFirstChild("Hitboxes")
-    local hit = hitboxes and hitboxes:FindFirstChild("Hit")
-    local part = hit and hit:FindFirstChild("Nape")
-    -- Fallback is scoped to the individual Titan model, not the whole world.
-    if not part then part = titan:FindFirstChild("Nape", true) end
-    if part and part:IsA("BasePart") then return part end
-end
-local function scan(root)
-    local folder = Workspace:FindFirstChild(C.TitanFolder)
-    local result = {}
-    if not folder then return result end
-    for _, titan in ipairs(folder:GetChildren()) do
-        if alive(titan) then
-            local part = findNape(titan)
-            if part then
-                if expanded then
-                    if not original[part] then original[part] = part.Size end
-                    local size = original[part] * math.clamp(C.HitboxScale, 1, 4)
-                    local cap = C.MaxHitboxSize
-                    pcall(function()
-                        part.Size = Vector3.new(math.max(original[part].X,math.min(size.X,cap)),math.max(original[part].Y,math.min(size.Y,cap)),math.max(original[part].Z,math.min(size.Z,cap)))
-                    end)
-                end
-                result[#result+1] = {titan=titan, part=part, distance=(root.Position-part.Position).Magnitude}
-            end
-        end
-    end
-    table.sort(result, function(a,b) return a.distance < b.distance end)
-    return result
-end
-local function valid(target)
-    return target and target.part.Parent and target.titan.Parent and alive(target.titan)
-end
--- Target position follows the Titan's Head in world space.
-local function hoverPoint(target)
-    if not valid(target) then return nil end
-    local head = target.titan:FindFirstChild("Head", true)
-    if not head or not head:IsA("BasePart") then head = target.part end
-    return head.Position + Vector3.new(0, C.HoverHeight, 0)
-end
-local function startHover(target)
-    local root, point = rootPart(), hoverPoint(target)
-    if not root or not point or root.Anchored then return false end
-    if hoverRoot ~= root or not hoverConstraint or not hoverConstraint.Parent then
-        clearHover()
-        hoverRoot = root
-        hoverAttachment = Instance.new("Attachment")
-        hoverAttachment.Name = "AOTRHoverAttachment"
-        hoverAttachment.Parent = root
-        hoverConstraint = Instance.new("AlignPosition")
-        hoverConstraint.Name = "AOTRHoverLock"
-        hoverConstraint.Mode = Enum.PositionAlignmentMode.OneAttachment
-        hoverConstraint.Attachment0 = hoverAttachment
-        hoverConstraint.ApplyAtCenterOfMass = true
-        hoverConstraint.RigidityEnabled = true
-        hoverConstraint.Position = point
-        hoverConstraint.Parent = root
-    end
-    hoverTarget = target
-    hoverConstraint.Position = point
-    hoverError = (root.Position-point).Magnitude
-    return true
-end
-bootStage = "Simulation connection"
-connections[#connections+1] = RunService.PreSimulation:Connect(function()
-    if not hoverTarget then return end
-    if not hoverEnabled or not allowed() or not valid(hoverTarget) or rootPart() ~= hoverRoot or not hoverConstraint or not hoverConstraint.Parent then
-        clearHover()
-        return
-    end
-    local point = hoverPoint(hoverTarget)
-    if not point then clearHover(); return end
-    hoverConstraint.Position = point
-    hoverError = (hoverRoot.Position-point).Magnitude
-end)
-local function distance(target)
-    local root = rootPart()
-    return root and valid(target) and (root.Position-target.part.Position).Magnitude or math.huge
-end
-connections[#connections+1] = RunService.RenderStepped:Connect(function(dt)
-    if not allowed() or not valid(aimTarget) then return end
-    local cam = Workspace.CurrentCamera
-    if not cam then return end
-    local pos = cam.CFrame.Position
-    if (pos-aimTarget.part.Position).Magnitude < 0.05 then return end
-    local target = CFrame.lookAt(pos, aimTarget.part.Position)
-    cam.CFrame = cam.CFrame:Lerp(target, 1-math.exp(-C.AimResponse*dt))
-end)
-
-local function engage(target)
-    if not valid(target) or not allowed() then return end
-    aimTarget = target
-    if hoverEnabled then
-        status = "Hover: approaching target"
-        if not startHover(target) then status = "Hover unavailable"; clearHover(); return end
-        local deadline = os.clock() + C.HoverTimeout
-        while allowed() and hoverEnabled and valid(target) and hoverError and hoverError > C.HoverTolerance and os.clock() < deadline do
-            task.wait(0.05)
-        end
-        if not allowed() or not hoverEnabled or not valid(target) or not hoverError or hoverError > C.HoverTolerance then
-            status = "Hover position not reached"
-            clearHover()
-            return
-        end
-        status = "Hover locked / charging"
-        if C.HoverODM then
-            local roll = rng:NextInteger(1,3)
-            -- Optional input: if Android rejects these APIs, still attempt slash.
-            if roll ~= 2 then pcall(setKey,"Q",true) end
-            if roll ~= 1 then pcall(setKey,"E",true) end
-            pcall(setKey,"Space",true)
-        end
-        setMouse(true)
-        local chargeEnd = os.clock()+C.ChargeSeconds
-        while allowed() and hoverEnabled and valid(target) and os.clock()<chargeEnd do
-            task.wait(math.min(0.05,math.max(0,chargeEnd-os.clock())))
-        end
-        local charged = allowed() and hoverEnabled and valid(target) and os.clock()>=chargeEnd
-        setMouse(false)
-        if charged and hoverEnabled and valid(target) then
-            stats.slashReleases = stats.slashReleases + 1
-            status = "Hover / slash released"
-        end
-        return
-    end
-    clearHover()
-    status = "Aiming"
-    if not pause(0.25) then return end
-    local roll = rng:NextInteger(1, 10)
-    local left, right = roll <= 5 or roll == 10, roll >= 6
-    if distance(target) > C.AttackDistance then
-        status = "ODM approach"
-        if left then setKey("Q", true) end
-        if right then setKey("E", true) end
-        if not pause(0.15) then return end
-        setKey("Space", true)
-        local deadline = os.clock() + C.ApproachTimeout
-        while allowed() and valid(target) and distance(target) > C.AttackDistance and os.clock() < deadline do
-            task.wait(0.05)
-        end
-        setKey("Space", false)
-    end
-    if not allowed() or not valid(target) or distance(target) > C.AttackDistance then return end
-    status = "Charging slash (0.5s)"
-    setMouse(true)
-    local charged = pause(C.ChargeSeconds)
-    setMouse(false)
-    if not charged then return end
-    stats.slashReleases = stats.slashReleases + 1
-    status = "Slash released"
-    pause(0.20)
-end
-
-local function diagnostic()
-    print("[AOTR] PlaceId",game.PlaceId,"GameId",game.GameId,"PlaceVersion",game.PlaceVersion)
-    local folder = Workspace:FindFirstChild(C.TitanFolder)
-    print("[AOTR] Titan folder:", folder and folder:GetFullName() or "missing")
-    if folder then
-        local count = 0
-        for _, titan in ipairs(folder:GetChildren()) do
-            local part = findNape(titan)
-            print("[AOTR]",titan.Name,part and part:GetFullName() or "nape missing")
-            count = count + 1
-            if count >= 5 then break end
-        end
-    end
-    print("[AOTR] Input:",nativeKeys,nativeMouse,vim ~= nil,"Status:",status)
-    print("[AOTR] UI/remote adapters are not included; progression remains manual.")
-end
-connections[#connections+1] = UIS.InputBegan:Connect(function(input, processed)
-    if processed then return end
-    if input.KeyCode == Enum.KeyCode.F6 then
-        expanded = not expanded
-        if not expanded then restore() end
-        print("[AOTR] Hitbox",expanded)
-    elseif input.KeyCode == Enum.KeyCode.F7 then
-        enabled = not enabled
-        if not enabled then releaseAll(); restore() end
-        print("[AOTR] Combat",enabled)
-    elseif input.KeyCode == Enum.KeyCode.F8 then stop()
-    elseif input.KeyCode == Enum.KeyCode.F9 then diagnostic() end
-end)
-connections[#connections+1] = UIS.WindowFocusReleased:Connect(function()
-    enabled = false
-    releaseAll()
-    restore()
-    print("[AOTR] Paused on focus loss. F7 to resume.")
-end)
-connections[#connections+1] = player.CharacterRemoving:Connect(function() releaseAll(); restore() end)
-
--- Only change FPS if the executor can also report its original setting.
-if Config["FPS Lock"].Enabled and type(setfpscap) == "function" and type(getfpscap) == "function" then
-    local ok, old = pcall(getfpscap)
-    if ok and type(old) == "number" then
-        fpsBefore = old
-        fpsChanged = pcall(setfpscap, Config["FPS Lock"].Limit)
-    end
-end
--- Keep 3D rendering on: camera/grapple combat relies on it.
--- The time below is a local estimate from first observed target, NOT server mission time.
--- It does not bypass a flag, and cannot prevent other players/objectives ending a mission.
-local function tickCombat()
-    if not allowed() then releaseAll(); return end
-    local root = rootPart()
-    if not root then releaseAll(); return end
-    local targets = scan(root)
-    stats.targets = #targets
-    local now = os.clock()
-    if #targets == 0 then
-        status = "Waiting for Titans / manual mission selection"
-        if lastSeen and now-lastSeen > 5 then missionStart,lastSeen = nil,nil end
-        releaseAll()
-        return
-    end
-    missionStart = missionStart or now
-    lastSeen = now
-    if #targets == 1 and now-missionStart < C.MinimumMissionSeconds then
-        status = "Waiting for local 60-second minimum"
-        releaseAll()
-        return
-    end
-    -- Keep current living target to avoid jumping between nearby Titans.
-    local target = hoverEnabled and valid(hoverTarget) and hoverTarget or targets[1]
-    engage(target)
-    releaseAll(hoverEnabled and valid(hoverTarget) and allowed())
-end
-
--- Native Roblox GUI. No external UI library or additional game remotes.
-local function createMenu()
-    local pg = player:WaitForChild("PlayerGui", 10)
-    if not pg then error("PlayerGui unavailable") end
-    local old = pg:FindFirstChild("AOTRPrototypeStats")
-    if old then old:Destroy() end
-    local function make(class, parent, props)
-        local o = Instance.new(class)
-        for k,v in pairs(props) do o[k] = v end
-        o.Parent = parent
-        return o
-    end
-    local function corner(o, n)
-        make("UICorner", o, {CornerRadius=UDim.new(0,n)})
-    end
-    local bg = Color3.fromRGB(21,25,34)
-    local panel = Color3.fromRGB(33,40,53)
-    local accent = Color3.fromRGB(90,158,240)
-    local white = Color3.fromRGB(235,240,247)
-    local muted = Color3.fromRGB(164,178,197)
-    menuGui = make("ScreenGui",pg,{Name="AOTRPrototypeStats",ResetOnSpawn=false,DisplayOrder=90,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
-    local frame = make("Frame",menuGui,{Name="Menu",AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-14,0.5,0),Size=UDim2.new(0.43,0,0.82,0),BackgroundColor3=bg,BorderSizePixel=0})
-    make("UISizeConstraint",frame,{MinSize=Vector2.new(230,200),MaxSize=Vector2.new(360,455)})
-    corner(frame,12)
-    make("UIStroke",frame,{Color=Color3.fromRGB(64,77,95),Thickness=1})
-    local function label(parent, text, pos, size, fontSize, color)
-        return make("TextLabel",parent,{BackgroundTransparency=1,Position=pos,Size=size,Text=text,Font=Enum.Font.Gotham,TextSize=fontSize,TextColor3=color or white,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true})
-    end
-    local function button(parent, text, pos, size, fn)
-        local b = make("TextButton",parent,{Position=pos,Size=size,BackgroundColor3=panel,BorderSizePixel=0,Text=text,TextColor3=white,TextSize=13,Font=Enum.Font.GothamMedium,AutoButtonColor=true})
-        corner(b,7)
-        connections[#connections+1]=b.Activated:Connect(fn)
-        return b
-    end
-    label(frame,"AOTR  /  KAITUN",UDim2.fromOffset(12,4),UDim2.new(1,-58,0,33),16)
-    local reopen
-    local close = button(frame,"-",UDim2.new(1,-42,0,6),UDim2.fromOffset(32,29),function()
-        frame.Visible=false
-        reopen.Visible=true
-    end)
-    reopen=button(menuGui,"STATS",UDim2.new(1,-82,0.5,-20),UDim2.fromOffset(70,40),function()
-        reopen.Visible=false
-        frame.Visible=true
-    end)
-    reopen.Visible=false
-    local tabs=make("Frame",frame,{BackgroundTransparency=1,Position=UDim2.fromOffset(10,42),Size=UDim2.new(1,-20,0,31)})
-    local pages=make("Frame",frame,{BackgroundTransparency=1,Position=UDim2.fromOffset(10,80),Size=UDim2.new(1,-20,1,-133)})
-    local function page(name)
-        local sc=make("ScrollingFrame",pages,{Name=name,Size=UDim2.fromScale(1,1),BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=UDim2.fromOffset(0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y,ScrollingDirection=Enum.ScrollingDirection.Y,ScrollBarThickness=3})
-        make("UIListLayout",sc,{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,5)})
-        return sc
-    end
-    local sp, cp=page("Stats"),page("Settings")
-    cp.Visible=false
-    local st, ct
-    local function selectPage(isStats)
-        sp.Visible=isStats; cp.Visible=not isStats
-        st.BackgroundColor3=isStats and accent or panel
-        ct.BackgroundColor3=isStats and panel or accent
-    end
-    st=button(tabs,"STATS",UDim2.fromScale(0,0),UDim2.new(0.5,-3,1,0),function() selectPage(true) end)
-    ct=button(tabs,"SETTINGS",UDim2.new(0.5,3,0,0),UDim2.new(0.5,-3,1,0),function() selectPage(false) end)
-    selectPage(true)
-    local function statRow(parent, name, order, height)
-        local r=make("Frame",parent,{LayoutOrder=order,Size=UDim2.new(1,-6,0,height or 31),BackgroundColor3=panel,BorderSizePixel=0})
-        corner(r,6)
         label(r,name,UDim2.fromOffset(8,0),UDim2.new(0.44,-8,1,0),12,muted)
         local v=label(r,"--",UDim2.new(0.44,2,0,0),UDim2.new(0.56,-10,1,0),12,white)
         v.TextXAlignment=Enum.TextXAlignment.Right
@@ -596,7 +10,7 @@ local function createMenu()
     local slashes=statRow(sp,"Slash releases",5)
     local fps=statRow(sp,"FPS estimate",6)
     local mode=statRow(sp,"Configured map",7,36)
-    local info=statRow(sp,"Progression",8,38)
+    local info=statRow(sp,"Error / progression",8,80)
     local input=statRow(sp,"Input support",9,38)
     local hover=statRow(sp,"Hover lock",10,38)
     local function setting(text,order,fn)
@@ -640,7 +54,7 @@ local function createMenu()
     local start
     start=button(footer,"",UDim2.fromScale(0,0),UDim2.new(0.62,-3,1,0),function()
         enabled=not enabled
-        if not enabled then releaseAll(); restore(); stats.targets=0; status="Paused" else status="Waiting for mission" end
+        if not enabled then releaseAll(); restore(); stats.targets=0; status="Paused" else lastError=nil; status="Waiting for mission" end
     end)
     local unload=button(footer,"UNLOAD",UDim2.new(0.62,3,0,0),UDim2.new(0.38,-3,1,0),stop)
     local function clock(seconds)
@@ -648,14 +62,14 @@ local function createMenu()
         return string.format("%02d:%02d:%02d",math.floor(seconds/3600),math.floor(seconds/60)%60,seconds%60)
     end
     local function update()
-        state.Text=enabled and status or "Paused / OFF"
+        state.Text=lastError and "Error / paused" or (enabled and status or "Paused / OFF")
         runtime.Text=clock(os.clock()-stats.started)
         mission.Text=missionStart and clock(os.clock()-missionStart) or "--"
         targets.Text=enabled and tostring(stats.targets) or "--"
         slashes.Text=tostring(stats.slashReleases)
         fps.Text=stats.fps>0 and string.format("%.0f",stats.fps) or "--"
         mode.Text=tostring(Config.Farm.Mission).." (manual)"
-        info.Text="Not implemented"
+        info.Text=lastError and string.sub(lastError,1,160) or "Not implemented"
         input.Text=(UIS.TouchEnabled and "Touch / " or "PC / ")..(nativeKeys and nativeMouse and "key+mouse API" or "unverified")
         start.Text=enabled and "PAUSE" or "START"
         start.BackgroundColor3=enabled and Color3.fromRGB(145,93,35) or Color3.fromRGB(38,125,86)
@@ -676,19 +90,21 @@ local function createMenu()
     end)
 end
 bootStage = "Stats UI"
-local menuOK, menuError = pcall(createMenu)
+local menuOK, menuError = protect(createMenu)
 if not menuOK then
     enabled=false
-    warn("[AOTR] Stats UI failed; combat paused: "..tostring(menuError))
+    lastError = tostring(menuError)
+    warn("[AOTR] Stats UI failed; combat paused: "..lastError)
 end
 
 bootStage = "Combat loop"
 task.spawn(function()
     while running do
-        local ok, err = xpcall(tickCombat, traceError)
+        local ok, err = protect(tickCombat)
         if not ok then
             releaseAll(); restore(); enabled = false
-            warn("[AOTR] Combat paused: "..tostring(err))
+            lastError = tostring(err)
+            warn("[AOTR] Combat paused: "..lastError)
         end
         if os.clock()-lastStatus > 10 then
             print("[AOTR]",status, enabled and "ON" or "OFF")
@@ -700,9 +116,10 @@ end)
 print("[AOTR] Combat prototype loaded. F6 hitbox, F7 combat, F8 unload, F9 diagnostics.")
 print("[AOTR] Mission creation, reward claim, progression, inventory, purchases, webhooks and game-update detection are NOT implemented.")
 
-end, traceError)
+end)
 if bootOK then
     print("[AOTR BOOT] Startup returned; last stage: " .. bootStage)
 else
+    if type(bootCleanup) == "function" then pcall(bootCleanup) end
     warn("[AOTR BOOT] Failed at " .. bootStage .. ": " .. tostring(bootError))
 end
