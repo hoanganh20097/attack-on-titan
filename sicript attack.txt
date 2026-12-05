@@ -1,125 +1,53 @@
-        label(r,name,UDim2.fromOffset(8,0),UDim2.new(0.44,-8,1,0),12,muted)
-        local v=label(r,"--",UDim2.new(0.44,2,0,0),UDim2.new(0.56,-10,1,0),12,white)
-        v.TextXAlignment=Enum.TextXAlignment.Right
-        return v
-    end
-    local state=statRow(sp,"Status",1,45)
-    local runtime=statRow(sp,"Runtime",2)
-    local mission=statRow(sp,"Mission (local)",3)
-    local targets=statRow(sp,"Targets visible",4)
-    local slashes=statRow(sp,"Slash releases",5)
-    local fps=statRow(sp,"FPS estimate",6)
-    local mode=statRow(sp,"Configured map",7,36)
-    local info=statRow(sp,"Error / progression",8,80)
-    local input=statRow(sp,"Input support",9,38)
-    local hover=statRow(sp,"Hover lock",10,38)
-    local function setting(text,order,fn)
-        local b=button(cp,text,UDim2.new(),UDim2.new(1,-6,0,35),fn)
-        b.LayoutOrder=order
-        return b
-    end
-    local hit
-    hit=setting("Hitbox",1,function()
-        expanded=not expanded
-        if not expanded then restore() end
-        hit.Text="Hitbox: "..(expanded and "ON" or "OFF")
-    end)
-    local function note(text,order)
-        local l=label(cp,text,UDim2.new(),UDim2.new(1,-8,0,42),12,muted)
-        l.LayoutOrder=order
-        return l
-    end
-    note("Charge: "..C.ChargeSeconds.." s | Local mission target: "..C.MinimumMissionSeconds.." s",2)
-    note("Android combat input is not verified. Stats are local, not server rewards.",3)
-    local diag=setting("PRINT DIAGNOSTICS",4,diagnostic)
-    local hoverButton
-    hoverButton=setting("Hover Lock",5,function()
-        hoverEnabled=not hoverEnabled
-        if not hoverEnabled then releaseAll() end
-        hoverButton.Text="Hover Lock: "..(hoverEnabled and "ON" or "OFF")
-    end)
-    local heightButton
-    heightButton=setting("Height: "..C.HoverHeight.." studs",6,function()
-        C.HoverHeight=C.HoverHeight+5
-        if C.HoverHeight>60 then C.HoverHeight=10 end
-        heightButton.Text="Height: "..C.HoverHeight.." studs"
-    end)
-    local odmButton
-    odmButton=setting("ODM + gas",7,function()
-        C.HoverODM=not C.HoverODM
-        if not C.HoverODM then releaseAll(true) end
-        odmButton.Text="ODM + gas: "..(C.HoverODM and "ON" or "OFF")
-    end)
-    local footer=make("Frame",frame,{BackgroundTransparency=1,Position=UDim2.new(0,10,1,-43),Size=UDim2.new(1,-20,0,34)})
-    local start
-    start=button(footer,"",UDim2.fromScale(0,0),UDim2.new(0.62,-3,1,0),function()
-        enabled=not enabled
-        if not enabled then releaseAll(); restore(); stats.targets=0; status="Paused" else lastError=nil; status="Waiting for mission" end
-    end)
-    local unload=button(footer,"UNLOAD",UDim2.new(0.62,3,0,0),UDim2.new(0.38,-3,1,0),stop)
-    local function clock(seconds)
-        seconds=math.max(0, math.floor(seconds))
-        return string.format("%02d:%02d:%02d",math.floor(seconds/3600),math.floor(seconds/60)%60,seconds%60)
-    end
-    local function update()
-        state.Text=lastError and "Error / paused" or (enabled and status or "Paused / OFF")
-        runtime.Text=clock(os.clock()-stats.started)
-        mission.Text=missionStart and clock(os.clock()-missionStart) or "--"
-        targets.Text=enabled and tostring(stats.targets) or "--"
-        slashes.Text=tostring(stats.slashReleases)
-        fps.Text=stats.fps>0 and string.format("%.0f",stats.fps) or "--"
-        mode.Text=tostring(Config.Farm.Mission).." (manual)"
-        info.Text=lastError and string.sub(lastError,1,160) or "Not implemented"
-        input.Text=(UIS.TouchEnabled and "Touch / " or "PC / ")..(nativeKeys and nativeMouse and "key+mouse API" or "unverified")
-        start.Text=enabled and "PAUSE" or "START"
-        start.BackgroundColor3=enabled and Color3.fromRGB(145,93,35) or Color3.fromRGB(38,125,86)
-        hit.Text="Hitbox: "..(expanded and "ON" or "OFF")
-        hover.Text=not hoverEnabled and "OFF" or (hoverError and string.format("%.1f studs error",hoverError) or "Standby / "..C.HoverHeight.." studs")
-        hoverButton.Text="Hover Lock: "..(hoverEnabled and "ON" or "OFF")
-        odmButton.Text="ODM + gas: "..(C.HoverODM and "ON" or "OFF")
-    end
-    connections[#connections+1]=RunService.RenderStepped:Connect(function(dt)
-        if dt>0 then stats.fps=stats.fps==0 and 1/dt or stats.fps*0.9+0.1/dt end
-    end)
-    update()
-    task.spawn(function()
-        while running and menuGui and menuGui.Parent do
-            update()
-            task.wait(0.35)
-        end
-    end)
+-- Standalone boot diagnostic. Does not execute downloaded code or change gameplay.
+local function log(...)
+    print("[BOOT CHECK]", ...)
 end
-bootStage = "Stats UI"
-local menuOK, menuError = protect(createMenu)
-if not menuOK then
-    enabled=false
-    lastError = tostring(menuError)
-    warn("[AOTR] Stats UI failed; combat paused: "..lastError)
-end
-
-bootStage = "Combat loop"
-task.spawn(function()
-    while running do
-        local ok, err = protect(tickCombat)
-        if not ok then
-            releaseAll(); restore(); enabled = false
-            lastError = tostring(err)
-            warn("[AOTR] Combat paused: "..lastError)
-        end
-        if os.clock()-lastStatus > 10 then
-            print("[AOTR]",status, enabled and "ON" or "OFF")
-            lastStatus = os.clock()
-        end
-        task.wait(C.ScanInterval)
+local function check(label, fn)
+    local ok, result = pcall(fn)
+    if ok then
+        log(label, "OK", tostring(result))
+    else
+        log(label, "ERROR", tostring(result))
     end
+    return ok, result
+end
+log("START")
+log("loadstring", type(loadstring))
+log("pcall", type(pcall))
+log("game", type(game))
+if game == nil then
+    log("STOP: Roblox environment unavailable")
+    return
+end
+check("PlaceId", function() return game.PlaceId end)
+check("GameId", function() return game.GameId end)
+check("LocalPlayer", function()
+    local players = game:GetService("Players")
+    return players.LocalPlayer ~= nil
 end)
-print("[AOTR] Combat prototype loaded. F6 hitbox, F7 combat, F8 unload, F9 diagnostics.")
-print("[AOTR] Mission creation, reward claim, progression, inventory, purchases, webhooks and game-update detection are NOT implemented.")
-
+check("TouchEnabled", function()
+    return game:GetService("UserInputService").TouchEnabled
 end)
-if bootOK then
-    print("[AOTR BOOT] Startup returned; last stage: " .. bootStage)
+local url = "https://raw.githubusercontent.com/hoanganh20097/attack-on-titan/refs/heads/main/sicript%20attack.txt"
+local ok, source = pcall(function() return game:HttpGet(url) end)
+if not ok then
+    log("HTTP ERROR", tostring(source))
+elseif type(source) ~= "string" or #source == 0 then
+    log("SOURCE ERROR", type(source))
 else
-    if type(bootCleanup) == "function" then pcall(bootCleanup) end
-    warn("[AOTR BOOT] Failed at " .. bootStage .. ": " .. tostring(bootError))
+    log("HTTP OK", #source, "bytes")
+    log("FIRST LINE", string.sub(source:match("^[^\r\n]*") or "", 1, 160))
+    if type(loadstring) ~= "function" then
+        log("COMPILE SKIPPED: loadstring unavailable")
+    else
+        local compiled, fn, err = pcall(loadstring, source)
+        if not compiled then
+            log("COMPILE ERROR", tostring(fn))
+        elseif type(fn) ~= "function" then
+            log("COMPILE ERROR", tostring(err or fn))
+        else
+            log("COMPILE OK: downloaded code NOT executed")
+        end
+    end
 end
+log("END")
