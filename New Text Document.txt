@@ -1,6 +1,9 @@
+-- AOTR TrackStats | automatic authorized adapter startup
+-- Client UI and observable telemetry. No game-specific backend supplied.
+-- Intended for authorized testing. No remote discovery or bypass.
 local Config = {
     -- ===== Start =====
-    ["Kaitun Mode"] = false,               -- no menu, the AFK screen stays up (false = the normal menu)
+    ["Kaitun Mode"] = true,               -- no menu, the AFK screen stays up (false = the normal menu)
     ["Auto Farm"] = true,                 -- start farming as soon as the hub loads
     ["Titan Farm"] = false,               -- shift into your titan when the bar is full and fight as the titan (serum + Titan Shifting)
     -- ["Slot"] = "A",                    -- character slot: "Last Used", "A", "B" or "C"
@@ -203,14 +206,14 @@ end
 local gui=make("ScreenGui",guiParent,{Name="AOTR_Kaitun_Client",ResetOnSpawn=false,
     DisplayOrder=50, ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
 local main=make("Frame",gui,{AnchorPoint=Vector2.new(.5,.5),
-    Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.94,.88),
+    Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.88,.70),
     BackgroundColor3=C.bg,BorderSizePixel=0})
 round(main,12)
-make("UISizeConstraint",main,{MaxSize=Vector2.new(820,650)})
-local title=txt(main,"AOTR  /  KAITUN CLIENT",19)
+make("UISizeConstraint",main,{MaxSize=Vector2.new(440,520)})
+local title=txt(main,"AOTR  /  TRACKSTATS",19)
 title.Font=Enum.Font.GothamBold
 title.Position=UDim2.fromOffset(14,7); title.Size=UDim2.new(1,-65,0,27)
-local status=txt(main,"UI ready | Backend not connected",12,C.muted)
+local status=txt(main,"Waiting for farm backend",12,C.muted)
 status.Position=UDim2.fromOffset(14,35); status.Size=UDim2.new(1,-27,0,32)
 local hide=button(main,"–")
 hide.Position=UDim2.new(1,-47,0,9); hide.Size=UDim2.fromOffset(36,30)
@@ -220,25 +223,10 @@ open.Visible=false
 hide.Activated:Connect(function() main.Visible=false;open.Visible=true end)
 open.Activated:Connect(function() main.Visible=true;open.Visible=false end)
 
-local nav=make("ScrollingFrame",main,{Position=UDim2.fromOffset(12,72),
-    Size=UDim2.new(1,-24,0,40),BackgroundTransparency=1,BorderSizePixel=0,
-    ScrollingDirection=Enum.ScrollingDirection.X,ScrollBarThickness=2,
-    CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.X})
-make("UIListLayout",nav,{FillDirection=Enum.FillDirection.Horizontal,
-    Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder})
-local content=make("ScrollingFrame",main,{Position=UDim2.fromOffset(12,118),
-    Size=UDim2.new(1,-24,1,-176),BackgroundTransparency=1,BorderSizePixel=0,
+local content=make("ScrollingFrame",main,{Position=UDim2.fromOffset(12,76),
+    Size=UDim2.new(1,-24,1,-88),BackgroundTransparency=1,BorderSizePixel=0,
     CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,
     ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.Y})
-local footer=make("Frame",main,{BackgroundTransparency=1,
-    Position=UDim2.new(0,12,1,-47),Size=UDim2.new(1,-24,0,36)})
-local start=button(footer,"START",C.accent)
-local stop=button(footer,"STOP",C.danger)
-local reset=button(footer,"RESET STATS")
-for i,b in ipairs({start,stop,reset}) do
-    b.Position=UDim2.new((i-1)/3,0,0,0); b.Size=UDim2.new(1/3,-5,1,0)
-end
-
 local alive=true
 local running=false
 local activeAdapter=nil
@@ -247,8 +235,6 @@ local base={}
 local current={}
 local lastAdapter={}
 local statsLabels={}
-local selected="TrackStats"
-local navButtons={}
 local function normalize(v)
     return string.lower(tostring(v)):gsub("[^%w]","")
 end
@@ -362,8 +348,6 @@ local function halt()
     if ok then running=false;activeAdapter=nil;status.Text="Stopped"
     else status.Text="Stop failed: "..tostring(err) end
 end
-start.Activated:Connect(begin);stop.Activated:Connect(halt)
-reset.Activated:Connect(function() resetStats();updateStats() end)
 
 local function clear()
     statsLabels={}
@@ -378,113 +362,43 @@ local function heading(name)
     h.Size=UDim2.new(1,-10,0,30);h.Font=Enum.Font.GothamBold;h.LayoutOrder=nextOrder()
 end
 local function row(name)
-    local r=make("Frame",content,{Size=UDim2.new(1,-8,0,46),
+    local r=make("Frame",content,{Size=UDim2.new(1,-8,0,34),
         BackgroundColor3=C.panel,BorderSizePixel=0,LayoutOrder=nextOrder()})
     round(r,7)
     local l=txt(r,name,13);l.Position=UDim2.fromOffset(9,0);l.Size=UDim2.new(.48,-12,1,0)
     return r
 end
-local function textOf(v)
-    if type(v)=="table" then
-        local list={}
-        for _,x in ipairs(v) do table.insert(list,tostring(x)) end
-        return table.concat(list,", ")
-    end
-    return tostring(v)
-end
-local function field(t,k)
-    local v=t[k]
-    local r=row(tostring(k))
-    if type(v)=="boolean" then
-        local b=button(r,v and "ON" or "OFF",v and C.accent or C.input)
-        b.Position=UDim2.new(1,-76,0,7);b.Size=UDim2.fromOffset(67,32)
-        b.Activated:Connect(function()
-            t[k]=not t[k];b.Text=t[k] and "ON" or "OFF";b.BackgroundColor3=t[k] and C.accent or C.input
-            if t==Config and k=="Auto Farm" and not t[k] and running then halt() end
-        end)
-    else
-        local b=make("TextBox",r,{Position=UDim2.new(.48,0,0,7),Size=UDim2.new(.52,-8,0,32),
-            BackgroundColor3=C.input,BorderSizePixel=0,TextColor3=C.text,
-            PlaceholderText="Enter value",Text=textOf(v),TextSize=12,Font=Enum.Font.Gotham,
-            ClearTextOnFocus=false})
-        round(b,6)
-        b.FocusLost:Connect(function()
-            local new=b.Text
-            if type(v)=="number" then
-                local n=tonumber(new)
-                if n and n==n and math.abs(n)<math.huge then
-                    if k=="Safe Time" then n=math.clamp(math.floor(n),60,180)
-                    elseif k=="Limit" then n=math.clamp(math.floor(n),5,240)
-                    elseif k=="Rounds Before Lobby" then n=math.max(1,math.floor(n))
-                    elseif k=="Attack Interval" then n=math.max(.05,n)
-                    elseif k=="Cut At Streak" then n=math.max(0,math.floor(n)) end
-                    t[k]=n
-                end
-            elseif type(v)=="table" then
-                local list={}
-                for part in string.gmatch(new,"[^,]+") do
-                    local trimmed=part:match("^%s*(.-)%s*$")
-                    if trimmed~="" then table.insert(list,trimmed) end
-                end
-                t[k]=list
-            else t[k]=new end
-            b.Text=textOf(t[k])
-        end)
-    end
-end
-local function fields(t)
-    local keys={}
-    for k in pairs(t) do table.insert(keys,k) end
-    table.sort(keys,function(a,b) return tostring(a)<tostring(b) end)
-    for _,k in ipairs(keys) do
-        if type(t[k])=="table" and k=="Gold" then
-            heading("Prestige gold thresholds")
-            for i=1,5 do field(t[k],i) end
-        else field(t,k) end
-    end
-end
-local tabs={
-    {"TrackStats",{}},
-    {"Start",{"Kaitun Mode","Auto Farm","Titan Farm","Slot","Weapon","Auto Retry","Auto Lobby","Rounds Before Lobby","Auto Rank"}},
-    {"Farm",{"Farm","Safe Farm","Party"}},
-    {"Progress",{"Prestige","Upgrades","Skill Tree"}},
-    {"Inventory",{"Perks","Forge","Family","Artifacts","Memories"}},
-    {"Extras",{"Thunder Spear Questline","Auto Shiki","Codes","Boosts","Mastery"}},
-    {"System",{"Webhook","Performance Farm","FPS Lock","Stop On Game Update"}}
-}
-local function render(tab)
-    selected=tab[1];clear();order=0
-    for name,b in pairs(navButtons) do b.BackgroundColor3=name==selected and C.accent or C.input end
-    if selected=="TrackStats" then
-        heading("Session telemetry | N/A = not exposed")
-        for _,name in ipairs({"Runtime","Place ID","Gold balance","Gold earned","Gold net change","Gold / hour","XP change","Titan kills","Rounds","Wins","Win rate","ODM level","Prestige","Gems","Level","Mission","Backend status"}) do
-            local r=row(name);local l=txt(r,"N/A",13)
-            l.TextXAlignment=Enum.TextXAlignment.Right;l.Position=UDim2.new(.48,0,0,0);l.Size=UDim2.new(.52,-10,1,0)
-            statsLabels[name]=l
-        end
-        updateStats()
-    else
-        heading(selected.." | Settings (backend dependent)")
-        for _,k in ipairs(tab[2]) do
-            if type(Config[k])=="table" then heading(k);fields(Config[k])
-            else field(Config,k) end
-        end
-    end
-end
-for i,tab in ipairs(tabs) do
-    local b=button(nav,tab[1]);b.Size=UDim2.fromOffset(95,32);b.LayoutOrder=i
-    navButtons[tab[1]]=b;b.Activated:Connect(function() render(tab) end)
+-- Only the statistics panel is visible; no configuration or start buttons.
+clear();order=0
+heading("Session telemetry | N/A = not exposed")
+for _,name in ipairs({"Runtime","Place ID","Gold balance","Gold earned","Gold net change","Gold / hour","XP change","Titan kills","Rounds","Wins","Win rate","ODM level","Prestige","Gems","Level","Mission","Backend status"}) do
+    local r=row(name);local l=txt(r,"N/A",13)
+    l.TextXAlignment=Enum.TextXAlignment.Right;l.Position=UDim2.new(.48,0,0,0);l.Size=UDim2.new(.52,-10,1,0)
+    statsLabels[name]=l
 end
 env.AOTRPanelCleanup=function()
     alive=false
     if running then halt() end
     if gui.Parent then gui:Destroy() end
 end
-resetStats();render(tabs[1])
-if Config["Auto Farm"] then task.defer(begin) end
+resetStats();updateStats()
+-- Start automatically once a real authorized adapter is supplied.
+-- No fabricated gameplay or rewards. Do not continually retry a rejected adapter.
+local attempted=nil
 task.spawn(function()
     while alive and gui.Parent do
-        if selected=="TrackStats" then updateStats() end
+        local a=adapter()
+        if Config["Auto Farm"] and not running then
+            if a and a~=attempted and type(a.Start)=="function" and type(a.Stop)=="function" then
+                attempted=a
+                task.spawn(begin)
+            elseif not a then
+                status.Text="Waiting for farm backend | no farm running"
+            elseif type(a.Start)~="function" or type(a.Stop)~="function" then
+                status.Text="Backend incomplete | no farm running"
+            end
+        end
+        updateStats()
         task.wait(1)
     end
 end)
