@@ -1,139 +1,490 @@
+local Config = {
+    -- ===== Start =====
+    ["Kaitun Mode"] = false,               -- no menu, the AFK screen stays up (false = the normal menu)
+    ["Auto Farm"] = true,                 -- start farming as soon as the hub loads
+    ["Titan Farm"] = false,               -- shift into your titan when the bar is full and fight as the titan (serum + Titan Shifting)
+    -- ["Slot"] = "A",                    -- character slot: "Last Used", "A", "B" or "C"
+    ["Weapon"] = "Auto",                  -- "Auto" (the hub picks and switches), "Blades" or "Thunder Spears" (always that one)
+
+    -- ===== Farm =====
+    ["Farm"] = {
+        ["Mode"] = "Mission",             -- "Mission", "Wave" or "Raid"
+        ["Mission"] = "Chapel",           -- "Highest EXP", "Reward Boost", or a map / raid name (see Choices)
+        ["Objectives"] = { "Skirmish" },  -- missions only, e.g. { "Skirmish", "Defend" }. {} = Skirmish (see Choices)
+        ["Difficulty"] = "Auto Highest Unlocked", -- or "Easy", "Normal", "Hard", "Severe", "Aberrant", "Freedom"
+        ["Modifiers"] = { "No Perks", "No Skills", "No Memories", "Nightmare", "Oddball", "Injury Prone", "Chronic Injuries", "Fog", "Glass Cannon", "Time Trial", "Fatigue", "Evolution" }, -- {} = no modifiers, "Auto (paying modifiers)" or names (see Choices)
+        ["Cut At Streak"] = 5000,            -- 0 = off. At this kill streak (each mission within 20%) a titan takes the character down, so the streak resets
+    },
+
+    -- ===== Safe Farm =====
+    ["Safe Farm"] = {
+        ["Safe Time"] = 60,               -- shortest run in seconds (60-180). Skipped while the account has no flag
+    },
+
+    -- ===== Party =====
+    ["Party"] = {
+        -- ["Role"] = "Solo",             -- "Solo", "Leader" or "Member"
+        -- ["Accounts"] = "",             -- Roblox usernames, comma separated (Leader: allowed in the room, Member: the one to follow)
+        ["Private Server Code"] = "",     -- an AOTR VIP Server code to join from the Main Menu. "" = public lobby
+    },
+
+    -- ===== Prestige =====
+    ["Prestige"] = {
+        ["Enabled"] = true,               -- prestige as soon as it is ready
+        ["Boost"] = "Gold",               -- "Luck", "EXP" or "Gold"
+        ["Gold"] = {                      -- Gold to keep before prestiging to that level (0 = no minimum)
+            [1] = "1M",                   -- numbers or text with K / M / B, e.g. 500000, "500K", "1.5M"
+            [2] = "1M",
+            [3] = "600M",
+            [4] = "800M",
+            [5] = "1B",
+        },
+    },
+
+    -- ===== Upgrades and skills =====
+    ["Upgrades"] = {
+        ["Enabled"] = true,               -- spend Gold on weapon upgrades
+        -- ["Categories"] = { "ODM Damage" }, -- names (see Choices), {} = all
+    },
+    ["Skill Tree"] = {
+        ["Enabled"] = true,
+        ["Titan Shifting"] = false,       -- unlocks Titan Shifting and puts it on the hotbar (needs a serum)
+        ["Family Skills"] = true,         -- unlocks your family skills and puts them on the hotbar
+        ["Equip"] = false,                -- puts the Hotbar skills on once unlocked
+        -- ["Hotbar"] = { "Blade Dance", "Hand Grinder" }, -- up to 5 skill names (see Choices)
+        -- ["Offense"] = "Drill Thrust / Hellfire Barrage", -- or "Rising Slash / Dual Shot" (Blades / Thunder Spears pair), "Off" = skip
+        -- ["Defense"] = "Tank",          -- "Health" or "Tank", "Off" = skip
+        -- ["Support"] = "Regen",         -- "Cooldown" or "Regen", "Off" = skip
+    },
+
+    -- ===== Perks =====
+    ["Perks"] = {
+        ["Equip Best"] = true,            -- put on the best perk for each slot
+        ["Enhance"] = true,               -- level up the equipped perks with spare perks
+        ["Enhance With"] = { "Common", "Rare", "Epic" }, -- rarities used as material: "Common", "Rare", "Epic", "Legendary", "Mythic", "Divine"
+        ["Sell"] = false,
+        ["Sell Rarities"] = { "Common" }, -- "Common", "Rare", "Epic", "Legendary", "Mythic", "Divine"
+    },
+    ["Forge"] = {
+        ["Enabled"] = true,              -- forge perks into a higher rarity
+        ["Into"] = "Mythic",              -- "Rare", "Epic", "Legendary" or "Mythic"
+        ["With"] = { "Legendary" }, -- rarities used ("Common", "Rare", "Epic", "Legendary")
+    },
+
+    -- ===== Family (Main Menu only, Normal spins you already own) =====
+    ["Family"] = {
+        ["Enabled"] = false,              -- false = keep your spins
+        ["Select"] = { "Fritz", "Ackerman", "Yeager" }, -- stop when one of these is rolled (family names: see Choices)
+        ["Lucky Spins"] = false,          -- true = also roll the Lucky spins you own, before the Normal ones
+    },
+
+    -- ===== Quests and codes =====
+    ["Thunder Spear Questline"] = false,   -- needs "Weapon" = "Auto" or "Thunder Spears"
+    ["Auto Shiki"] = false,               -- works toward Apex (64 achievements), rolls a Legendary+ family for Type O
+    ["Codes"] = true,                     -- redeem every code once
+
+    -- ===== Boosts =====
+    ["Boosts"] = {
+        ["Use"] = true,                   -- use a boost you own when it runs out
+        ["Use Kinds"] = { "Gold" },       -- "XP", "Gold", "Luck"
+        ["Buy"] = true,                   -- buy boosts in the shop
+        ["Buy Kinds"] = { "Gold" },       -- "XP", "Gold", "Luck"
+        ["Buy With"] = { "Gems" },        -- "Shards", "Pumpkins", "Gems"
+    },
+
+    -- ===== Titan shifter =====
+    ["Mastery"] = {
+        ["Equip Serum"] = false,          -- equips the serum below if you own one
+        ["Serum"] = "Attack",             -- "Attack", "Armored", "Female" or "Colossal"
+        ["Equip Shifter Skills"] = false, -- titan hotbar of the equipped serum, Eject left off
+        -- ["Shifter Skills"] = { "Side Kick", "Roundhouse Kick" }, -- up to 5 (see Choices), {} = its first 5 active skills
+        ["Resonance"] = false,            -- Shards of the equipped titan, up to Resonance 6
+        ["Ascendant Ticket"] = false,     -- maxes titan skills, only at Resonance 6
+    },
+
+    -- ===== Artifacts and memories =====
+    ["Artifacts"] = {
+        ["Equip"] = true,
+        ["Focus"] = "Gold",             -- "Combat", "Gold", "XP" or "Luck"
+        ["Roll"] = false,
+        ["Keep Stats"] = { "Crit Chance", "Crit Damage", "ODM Damage" }, -- keep a roll with these stats (see Choices)
+    },
+    ["Memories"] = {
+        ["Roll"] = false,
+        ["Use Items"] = { "Memory Scroll" }, -- "Memory Scroll", "Lazurite Ticket", "Amethyst Ticket"
+        -- ["Wanted"] = { "Blood Awakening" }, -- memory names (see Choices)
+    },
+
+    -- ===== Webhook =====
+    ["Webhook"] = {
+        ["Enabled"] = true,
+        -- ["URL"] = "",                  -- https://discord.com/api/webhooks/... (stays on your PC)
+        -- ["Reward Ping"] = { "Attack Serum", "Armored Serum" }, -- ping on these rewards (see Choices)
+    },
+
+    -- ===== PC =====
+    ["Performance Farm"] = true,          -- turn off 3D rendering to save the PC (white screen)
+    ["FPS Lock"] = {
+        ["Enabled"] = true,
+        ["Limit"] = 15,                   -- 5-240
+    },
+    ["Stop On Game Update"] = true,       -- unload when AOTR updated since your last farm
+}
+
+
+-- Extra requested controls; these are configuration only until an adapter implements them.
+Config["Slot"] = "Last Used"
+Config["Auto Retry"] = true
+Config["Auto Lobby"] = true
+Config["Rounds Before Lobby"] = 10
+Config["Auto Rank"] = true
+Config["Farm"]["Attack Interval"] = 0.5
+Config["Party"]["Role"] = "Solo"
+Config["Party"]["Accounts"] = ""
+Config["Upgrades"]["Categories"] = {}
+Config["Skill Tree"]["Hotbar"] = {}
+Config["Skill Tree"]["Offense"] = "Off"
+Config["Skill Tree"]["Defense"] = "Off"
+Config["Skill Tree"]["Support"] = "Off"
+Config["Mastery"]["Shifter Skills"] = {}
+Config["Memories"]["Wanted"] = {}
+Config["Webhook"]["URL"] = ""
+Config["Webhook"]["Reward Ping"] = {}
+
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
+local player = Players.LocalPlayer
+assert(player, "Run on the client")
+local guiParent = player:WaitForChild("PlayerGui")
+local env = _G
+if type(getgenv) == "function" then
+    local ok, v = pcall(getgenv)
+    if ok and type(v) == "table" then env = v end
+end
+-- Optional integration contract, not a built-in AOTR API:
+-- env.AOTRAdminAdapter = {
+--   Start = function(config) return true end,
+--   Stop = function() end,
+--   ReadStats = function() return {GoldEarned=0, XP=0, Kills=0, Rounds=0,
+--     Wins=0, ODMLvl=0, Prestige=0, Gems=0, Mission="...", Status="..."} end
+-- }
+-- The authorized backend must implement all actual game operations and validate permissions.
+env.Config = Config
+if type(env.AOTRPanelCleanup) == "function" then pcall(env.AOTRPanelCleanup) end
 
-local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-if playerGui:FindFirstChild("ODMStatsMenu") then
-    return
+local existing = guiParent:FindFirstChild("AOTR_Kaitun_Client")
+if existing then existing:Destroy() end
+local C = {
+    bg=Color3.fromRGB(16,20,27), panel=Color3.fromRGB(24,30,40),
+    input=Color3.fromRGB(37,45,58), text=Color3.fromRGB(236,240,246),
+    muted=Color3.fromRGB(166,179,197), accent=Color3.fromRGB(55,131,116),
+    danger=Color3.fromRGB(148,63,69)
+}
+local function make(class, parent, props)
+    local obj = Instance.new(class)
+    for k,v in pairs(props or {}) do obj[k]=v end
+    obj.Parent=parent
+    return obj
+end
+local function round(obj, px)
+    make("UICorner", obj, {CornerRadius=UDim.new(0,px or 8)})
+end
+local function txt(parent, value, size, color)
+    return make("TextLabel", parent, {BackgroundTransparency=1, Text=value,
+        TextSize=size or 14, TextColor3=color or C.text, Font=Enum.Font.Gotham,
+        TextXAlignment=Enum.TextXAlignment.Left, TextWrapped=true})
+end
+local function button(parent, value, color)
+    local b=make("TextButton",parent,{Text=value, TextSize=13,
+        Font=Enum.Font.GothamBold,TextColor3=C.text,BackgroundColor3=color or C.input,
+        AutoButtonColor=true, BorderSizePixel=0})
+    round(b,7)
+    return b
+end
+local gui=make("ScreenGui",guiParent,{Name="AOTR_Kaitun_Client",ResetOnSpawn=false,
+    DisplayOrder=50, ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+local main=make("Frame",gui,{AnchorPoint=Vector2.new(.5,.5),
+    Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.94,.88),
+    BackgroundColor3=C.bg,BorderSizePixel=0})
+round(main,12)
+make("UISizeConstraint",main,{MaxSize=Vector2.new(820,650)})
+local title=txt(main,"AOTR  /  KAITUN CLIENT",19)
+title.Font=Enum.Font.GothamBold
+title.Position=UDim2.fromOffset(14,7); title.Size=UDim2.new(1,-65,0,27)
+local status=txt(main,"UI ready | Backend not connected",12,C.muted)
+status.Position=UDim2.fromOffset(14,35); status.Size=UDim2.new(1,-27,0,32)
+local hide=button(main,"–")
+hide.Position=UDim2.new(1,-47,0,9); hide.Size=UDim2.fromOffset(36,30)
+local open=button(gui,"AOTR",C.accent)
+open.Size=UDim2.fromOffset(72,35); open.Position=UDim2.fromOffset(12,90)
+open.Visible=false
+hide.Activated:Connect(function() main.Visible=false;open.Visible=true end)
+open.Activated:Connect(function() main.Visible=true;open.Visible=false end)
+
+local nav=make("ScrollingFrame",main,{Position=UDim2.fromOffset(12,72),
+    Size=UDim2.new(1,-24,0,40),BackgroundTransparency=1,BorderSizePixel=0,
+    ScrollingDirection=Enum.ScrollingDirection.X,ScrollBarThickness=2,
+    CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.X})
+make("UIListLayout",nav,{FillDirection=Enum.FillDirection.Horizontal,
+    Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder})
+local content=make("ScrollingFrame",main,{Position=UDim2.fromOffset(12,118),
+    Size=UDim2.new(1,-24,1,-176),BackgroundTransparency=1,BorderSizePixel=0,
+    CanvasSize=UDim2.new(),AutomaticCanvasSize=Enum.AutomaticSize.Y,
+    ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.Y})
+local footer=make("Frame",main,{BackgroundTransparency=1,
+    Position=UDim2.new(0,12,1,-47),Size=UDim2.new(1,-24,0,36)})
+local start=button(footer,"START",C.accent)
+local stop=button(footer,"STOP",C.danger)
+local reset=button(footer,"RESET STATS")
+for i,b in ipairs({start,stop,reset}) do
+    b.Position=UDim2.new((i-1)/3,0,0,0); b.Size=UDim2.new(1/3,-5,1,0)
 end
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "ODMStatsMenu"
-gui.ResetOnSpawn = false
-gui.Parent = playerGui
-
-local button = Instance.new("TextButton")
-button.AnchorPoint = Vector2.new(1, 0)
-button.Position = UDim2.new(1, -16, 0, 12)
-button.Size = UDim2.fromOffset(144, 46)
-button.BackgroundColor3 = Color3.fromRGB(19, 67, 60)
-button.TextColor3 = Color3.fromRGB(239, 255, 250)
-button.Font = Enum.Font.GothamBold
-button.TextSize = 16
-button.Text = "Thống kê"
-button.Parent = gui
-Instance.new("UICorner", button).CornerRadius = UDim.new(0, 10)
-
-local panel = Instance.new("ScrollingFrame")
-panel.AnchorPoint = Vector2.new(1, 0)
-panel.Position = UDim2.new(1, -16, 0, 66)
-panel.Size = UDim2.new(1, -32, 0.74, 0)
-panel.BackgroundColor3 = Color3.fromRGB(21, 29, 34)
-panel.BorderSizePixel = 0
-panel.ScrollBarThickness = 5
-panel.ScrollBarImageColor3 = Color3.fromRGB(112, 195, 176)
-panel.CanvasSize = UDim2.fromOffset(0, 0)
-panel.AutomaticCanvasSize = Enum.AutomaticSize.Y
-panel.ScrollingDirection = Enum.ScrollingDirection.Y
-panel.Visible = false
-panel.Parent = gui
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
-Instance.new("UISizeConstraint", panel).MaxSize = Vector2.new(380, 460)
-
-local label = Instance.new("TextLabel")
-label.Position = UDim2.fromOffset(14, 12)
-label.Size = UDim2.new(1, -36, 0, 0)
-label.AutomaticSize = Enum.AutomaticSize.Y
-label.BackgroundTransparency = 1
-label.TextColor3 = Color3.fromRGB(224, 236, 232)
-label.Font = Enum.Font.GothamMedium
-label.TextSize = 15
-label.TextWrapped = true
-label.TextXAlignment = Enum.TextXAlignment.Left
-label.TextYAlignment = Enum.TextYAlignment.Top
-label.Parent = panel
-
-local client, startupError
-local entry = ReplicatedStorage:FindFirstChild("ODMTrainingLabClient")
-if entry and entry:IsA("ModuleScript") then
-    local ok, main = pcall(require, entry)
-    if ok and type(main) == "table" and type(main.new) == "function" then
-        local started, session = pcall(main.new)
-        if started and type(session) == "table"
-            and type(session.step) == "function" and type(session.stop) == "function" then
-            client = session
-        else
-            startupError = if started then "ModuleScript trả về phiên không hợp lệ" else tostring(session)
+local alive=true
+local running=false
+local activeAdapter=nil
+local startedAt=os.clock()
+local base={}
+local current={}
+local lastAdapter={}
+local statsLabels={}
+local selected="TrackStats"
+local navButtons={}
+local function normalize(v)
+    return string.lower(tostring(v)):gsub("[^%w]","")
+end
+local aliases={
+    Gold={"gold","coins"}, XP={"xp","exp","experience"},
+    Kills={"kills","titankills","titankilled"}, Rounds={"rounds","missionscompleted"},
+    Wins={"wins","victories"}, ODMLvl={"odmlevel","odmlvl"},
+    Prestige={"prestige"}, Gems={"gems"}, Level={"level"}
+}
+local function readReplicated()
+    local result={}
+    local ls=player:FindFirstChild("leaderstats")
+    local values={}
+    if ls then
+        for _,obj in ipairs(ls:GetChildren()) do
+            if obj:IsA("IntValue") or obj:IsA("NumberValue") then
+                values[normalize(obj.Name)]=obj.Value
+            end
         end
+    end
+    for k,v in pairs(player:GetAttributes()) do
+        if type(v)=="number" then values[normalize(k)]=v end
+    end
+    for key,names in pairs(aliases) do
+        for _,name in ipairs(names) do
+            if type(values[name])=="number" then result[key]=values[name];break end
+        end
+    end
+    return result
+end
+local function adapter()
+    local a=env.AOTRAdminAdapter
+    if type(a)=="table" then return a end
+end
+local function resetStats()
+    base=readReplicated(); startedAt=os.clock()
+    -- Adapter session counters may be cumulative; snapshot for local reset.
+    lastAdapter={}
+    local a=activeAdapter or adapter()
+    if a and type(a.ReadStats)=="function" then
+        local ok,v=pcall(a.ReadStats)
+        if ok and type(v)=="table" then
+            for k,n in pairs(v) do if type(n)=="number" then lastAdapter[k]=n end end
+        end
+    end
+end
+local function numberText(v)
+    if type(v)~="number" then return "N/A" end
+    return tostring(math.floor(v*100+.5)/100)
+end
+local function delta(k)
+    if type(current[k])=="number" and type(base[k])=="number" then return current[k]-base[k] end
+end
+local function updateStats()
+    current=readReplicated()
+    for k,v in pairs(current) do if base[k]==nil then base[k]=v end end
+    local data={}
+    local a=activeAdapter or adapter()
+    if a and type(a.ReadStats)=="function" then
+        local ok,v=pcall(a.ReadStats)
+        if ok and type(v)=="table" then data=v end
+    end
+    local function count(k, fallback)
+        if type(data[k])=="number" then
+            if lastAdapter[k]==nil then lastAdapter[k]=data[k] end
+            return data[k]-lastAdapter[k]
+        end
+        return fallback
+    end
+    local seconds=math.max(0,math.floor(os.clock()-startedAt))
+    local earned=count("GoldEarned",nil)
+    local rounds=count("Rounds",delta("Rounds"))
+    local wins=count("Wins",delta("Wins"))
+    local info={
+        ["Runtime"]=string.format("%02d:%02d:%02d",math.floor(seconds/3600),math.floor(seconds/60)%60,seconds%60),
+        ["Place ID"]=tostring(game.PlaceId),
+        ["Gold balance"]=numberText(current.Gold),
+        ["Gold earned"]=numberText(earned),
+        ["Gold net change"]=numberText(delta("Gold")),
+        ["Gold / hour"]=numberText(seconds>0 and type(earned)=="number" and earned*3600/seconds or nil),
+        ["XP change"]=numberText(count("XP",delta("XP"))),
+        ["Titan kills"]=numberText(count("Kills",delta("Kills"))),
+        ["Rounds"]=numberText(rounds),
+        ["Wins"]=numberText(wins),
+        ["Win rate"]=type(wins)=="number" and type(rounds)=="number" and rounds>0 and string.format("%.1f%%",100*wins/rounds) or "N/A",
+        ["ODM level"]=numberText(data.ODMLvl or current.ODMLvl),
+        ["Prestige"]=numberText(data.Prestige or current.Prestige),
+        ["Gems"]=numberText(data.Gems or current.Gems),
+        ["Level"]=numberText(current.Level),
+        ["Mission"]=type(data.Mission)=="string" and data.Mission or "N/A",
+        ["Backend status"]=type(data.Status)=="string" and data.Status or (a and "Adapter present" or "Not connected")
+    }
+    for k,label in pairs(statsLabels) do if label.Parent then label.Text=info[k] or "N/A" end end
+end
+local function begin()
+    if running then return end
+    if game.PlaceId~=13379208636 then
+        status.Text="Blocked: place is not the configured AOTR entry place";return
+    end
+    local a=adapter()
+    if not a or type(a.Start)~="function" or type(a.Stop)~="function" then
+        status.Text="Blocked: authorized AOTR backend not connected";return
+    end
+    local ok,res=pcall(a.Start,Config)
+    if ok and res==true then running=true;activeAdapter=a;status.Text="Running | adapter accepted start"
+    else status.Text="Start rejected: "..tostring(res) end
+end
+local function halt()
+    if not running then status.Text="Idle | no active backend";return end
+    local ok,err=pcall(activeAdapter.Stop)
+    if ok then running=false;activeAdapter=nil;status.Text="Stopped"
+    else status.Text="Stop failed: "..tostring(err) end
+end
+start.Activated:Connect(begin);stop.Activated:Connect(halt)
+reset.Activated:Connect(function() resetStats();updateStats() end)
+
+local function clear()
+    statsLabels={}
+    for _,o in ipairs(content:GetChildren()) do o:Destroy() end
+    content.CanvasPosition=Vector2.new()
+    make("UIListLayout",content,{Padding=UDim.new(0,5),SortOrder=Enum.SortOrder.LayoutOrder})
+end
+local order=0
+local function nextOrder() order+=1;return order end
+local function heading(name)
+    local h=txt(content,name,15)
+    h.Size=UDim2.new(1,-10,0,30);h.Font=Enum.Font.GothamBold;h.LayoutOrder=nextOrder()
+end
+local function row(name)
+    local r=make("Frame",content,{Size=UDim2.new(1,-8,0,46),
+        BackgroundColor3=C.panel,BorderSizePixel=0,LayoutOrder=nextOrder()})
+    round(r,7)
+    local l=txt(r,name,13);l.Position=UDim2.fromOffset(9,0);l.Size=UDim2.new(.48,-12,1,0)
+    return r
+end
+local function textOf(v)
+    if type(v)=="table" then
+        local list={}
+        for _,x in ipairs(v) do table.insert(list,tostring(x)) end
+        return table.concat(list,", ")
+    end
+    return tostring(v)
+end
+local function field(t,k)
+    local v=t[k]
+    local r=row(tostring(k))
+    if type(v)=="boolean" then
+        local b=button(r,v and "ON" or "OFF",v and C.accent or C.input)
+        b.Position=UDim2.new(1,-76,0,7);b.Size=UDim2.fromOffset(67,32)
+        b.Activated:Connect(function()
+            t[k]=not t[k];b.Text=t[k] and "ON" or "OFF";b.BackgroundColor3=t[k] and C.accent or C.input
+            if t==Config and k=="Auto Farm" and not t[k] and running then halt() end
+        end)
     else
-        startupError = if ok then "ModuleScript thiếu hàm new()" else tostring(main)
+        local b=make("TextBox",r,{Position=UDim2.new(.48,0,0,7),Size=UDim2.new(.52,-8,0,32),
+            BackgroundColor3=C.input,BorderSizePixel=0,TextColor3=C.text,
+            PlaceholderText="Enter value",Text=textOf(v),TextSize=12,Font=Enum.Font.Gotham,
+            ClearTextOnFocus=false})
+        round(b,6)
+        b.FocusLost:Connect(function()
+            local new=b.Text
+            if type(v)=="number" then
+                local n=tonumber(new)
+                if n and n==n and math.abs(n)<math.huge then
+                    if k=="Safe Time" then n=math.clamp(math.floor(n),60,180)
+                    elseif k=="Limit" then n=math.clamp(math.floor(n),5,240)
+                    elseif k=="Rounds Before Lobby" then n=math.max(1,math.floor(n))
+                    elseif k=="Attack Interval" then n=math.max(.05,n)
+                    elseif k=="Cut At Streak" then n=math.max(0,math.floor(n)) end
+                    t[k]=n
+                end
+            elseif type(v)=="table" then
+                local list={}
+                for part in string.gmatch(new,"[^,]+") do
+                    local trimmed=part:match("^%s*(.-)%s*$")
+                    if trimmed~="" then table.insert(list,trimmed) end
+                end
+                t[k]=list
+            else t[k]=new end
+            b.Text=textOf(t[k])
+        end)
     end
-else
-    startupError = "Thiếu ModuleScript ODMTrainingLabClient"
 end
-
-local fps, frameCount, frameTime = nil, 0, 0
-
-local function value(raw, pattern)
-    if raw == nil then
-        return "—"
+local function fields(t)
+    local keys={}
+    for k in pairs(t) do table.insert(keys,k) end
+    table.sort(keys,function(a,b) return tostring(a)<tostring(b) end)
+    for _,k in ipairs(keys) do
+        if type(t[k])=="table" and k=="Gold" then
+            heading("Prestige gold thresholds")
+            for i=1,5 do field(t[k],i) end
+        else field(t,k) end
     end
-    return if pattern then string.format(pattern, raw) else tostring(raw)
 end
-
-local function draw()
-    local fpsText = "FPS  " .. value(fps, "%.0f")
-    local studioStats = if RunService:IsStudio()
-        then ReplicatedStorage:FindFirstChild("ODMTrainingLabStudioStats") else nil
-    if studioStats and studioStats:IsA("StringValue") then
-        label.Text = "Mô phỏng Studio\n" .. fpsText .. "\n\n" .. studioStats.Value
-        return
-    end
-    if not client then
-        label.Text = fpsText .. "\n\n" .. startupError
-        return
-    end
-
-    local stats = client:step(os.clock())
-    local odm = stats.odm
-    local hasSource = stats.state ~= "WAITING_FOR_API"
-    label.Text = table.concat({
-        fpsText,
-        "Trạng thái  " .. stats.state,
-        "Nhiệm vụ  " .. value(stats.missionId),
-        "Vòng  " .. (if hasSource then string.format("%d/%d", stats.round, stats.roundsPerCycle) else "—"),
-        "Thời gian  " .. value(stats.elapsedSeconds, "%.1f giây"),
-        "Độ khó  " .. value(stats.difficulty),
-        "Gas  " .. value(if odm then odm.gas else nil, "%.1f"),
-        "Đạn  " .. value(if odm then odm.ammo else nil),
-        "Retry  " .. value(if hasSource then stats.retryAttempts else nil),
-        if stats.lastError then "\n" .. stats.lastError else "",
-    }, "\n")
-end
-
-local frames = RunService.RenderStepped:Connect(function(dt)
-    frameCount += 1
-    frameTime += dt
-    if frameTime >= 0.25 then
-        fps = frameCount / frameTime
-        frameCount, frameTime = 0, 0
-        if panel.Visible then
-            draw()
+local tabs={
+    {"TrackStats",{}},
+    {"Start",{"Kaitun Mode","Auto Farm","Titan Farm","Slot","Weapon","Auto Retry","Auto Lobby","Rounds Before Lobby","Auto Rank"}},
+    {"Farm",{"Farm","Safe Farm","Party"}},
+    {"Progress",{"Prestige","Upgrades","Skill Tree"}},
+    {"Inventory",{"Perks","Forge","Family","Artifacts","Memories"}},
+    {"Extras",{"Thunder Spear Questline","Auto Shiki","Codes","Boosts","Mastery"}},
+    {"System",{"Webhook","Performance Farm","FPS Lock","Stop On Game Update"}}
+}
+local function render(tab)
+    selected=tab[1];clear();order=0
+    for name,b in pairs(navButtons) do b.BackgroundColor3=name==selected and C.accent or C.input end
+    if selected=="TrackStats" then
+        heading("Session telemetry | N/A = not exposed")
+        for _,name in ipairs({"Runtime","Place ID","Gold balance","Gold earned","Gold net change","Gold / hour","XP change","Titan kills","Rounds","Wins","Win rate","ODM level","Prestige","Gems","Level","Mission","Backend status"}) do
+            local r=row(name);local l=txt(r,"N/A",13)
+            l.TextXAlignment=Enum.TextXAlignment.Right;l.Position=UDim2.new(.48,0,0,0);l.Size=UDim2.new(.52,-10,1,0)
+            statsLabels[name]=l
+        end
+        updateStats()
+    else
+        heading(selected.." | Settings (backend dependent)")
+        for _,k in ipairs(tab[2]) do
+            if type(Config[k])=="table" then heading(k);fields(Config[k])
+            else field(Config,k) end
         end
     end
-end)
-
-button.Activated:Connect(function()
-    panel.Visible = not panel.Visible
-    button.Text = if panel.Visible then "Đóng thống kê" else "Thống kê"
-    if panel.Visible then
-        draw()
-    end
-end)
-
-gui.Destroying:Once(function()
-    frames:Disconnect()
-    if client then
-        client:stop()
+end
+for i,tab in ipairs(tabs) do
+    local b=button(nav,tab[1]);b.Size=UDim2.fromOffset(95,32);b.LayoutOrder=i
+    navButtons[tab[1]]=b;b.Activated:Connect(function() render(tab) end)
+end
+env.AOTRPanelCleanup=function()
+    alive=false
+    if running then halt() end
+    if gui.Parent then gui:Destroy() end
+end
+resetStats();render(tabs[1])
+if Config["Auto Farm"] then task.defer(begin) end
+task.spawn(function()
+    while alive and gui.Parent do
+        if selected=="TrackStats" then updateStats() end
+        task.wait(1)
     end
 end)
