@@ -1,6 +1,6 @@
--- AOTR TrackStats | automatic authorized adapter startup
--- Client UI and observable telemetry. No game-specific backend supplied.
--- Intended for authorized testing. No remote discovery or bypass.
+-- AOTR TrackStats | local flight, nape detection and M1 test
+-- Client-only prototype; server damage and mission rewards are not verified.
+-- No remote discovery or bypass.
 local Config = {
     -- ===== Start =====
     ["Kaitun Mode"] = true,               -- no menu, the AFK screen stays up (false = the normal menu)
@@ -142,6 +142,11 @@ Config["Auto Lobby"] = true
 Config["Rounds Before Lobby"] = 10
 Config["Auto Rank"] = true
 Config["Farm"]["Attack Interval"] = 0.5
+Config["Farm"]["Local Flight"] = true
+Config["Farm"]["Nape Scale"] = 2
+Config["Farm"]["Hover Height"] = 5
+Config["Farm"]["Hover Distance"] = 9
+Config["Farm"]["Flight Speed"] = 45
 Config["Party"]["Role"] = "Solo"
 Config["Party"]["Accounts"] = ""
 Config["Upgrades"]["Categories"] = {}
@@ -235,6 +240,8 @@ local base={}
 local current={}
 local lastAdapter={}
 local statsLabels={}
+local localCombat={Status="Scanning", Target="N/A", Flight="Idle", Hitbox="None", M1=0, Input="None"}
+local cleanupCombat=function() end
 local function normalize(v)
     return string.lower(tostring(v)):gsub("[^%w]","")
 end
@@ -325,7 +332,12 @@ local function updateStats()
         ["Gems"]=numberText(data.Gems or current.Gems),
         ["Level"]=numberText(current.Level),
         ["Mission"]=type(data.Mission)=="string" and data.Mission or "N/A",
-        ["Backend status"]=type(data.Status)=="string" and data.Status or (a and "Adapter present" or "Not connected")
+        ["Backend status"]=type(data.Status)=="string" and data.Status or (a and "Adapter present" or "Client-only test"),
+        ["Target"]=localCombat.Target,
+        ["Flight"]=localCombat.Flight,
+        ["Nape hitbox"]=localCombat.Hitbox,
+        ["M1 attempts"]=tostring(localCombat.M1),
+        ["M1 input"]=localCombat.Input
     }
     for k,label in pairs(statsLabels) do if label.Parent then label.Text=info[k] or "N/A" end end
 end
@@ -371,13 +383,14 @@ end
 -- Only the statistics panel is visible; no configuration or start buttons.
 clear();order=0
 heading("Session telemetry | N/A = not exposed")
-for _,name in ipairs({"Runtime","Place ID","Gold balance","Gold earned","Gold net change","Gold / hour","XP change","Titan kills","Rounds","Wins","Win rate","ODM level","Prestige","Gems","Level","Mission","Backend status"}) do
+for _,name in ipairs({"Runtime","Place ID","Gold balance","Gold earned","Gold net change","Gold / hour","XP change","Titan kills","Rounds","Wins","Win rate","ODM level","Prestige","Gems","Level","Mission","Backend status","Target","Flight","Nape hitbox","M1 attempts","M1 input"}) do
     local r=row(name);local l=txt(r,"N/A",13)
     l.TextXAlignment=Enum.TextXAlignment.Right;l.Position=UDim2.new(.48,0,0,0);l.Size=UDim2.new(.52,-10,1,0)
     statsLabels[name]=l
 end
 env.AOTRPanelCleanup=function()
     alive=false
+    cleanupCombat()
     if running then halt() end
     if gui.Parent then gui:Destroy() end
 end
@@ -393,7 +406,7 @@ task.spawn(function()
                 attempted=a
                 task.spawn(begin)
             elseif not a then
-                status.Text="Waiting for farm backend | no farm running"
+                status.Text="Client test | "..localCombat.Status
             elseif type(a.Start)~="function" or type(a.Stop)~="function" then
                 status.Text="Backend incomplete | no farm running"
             end
@@ -401,4 +414,132 @@ task.spawn(function()
         updateStats()
         task.wait(1)
     end
+end)
+
+-- Client-side QA prototype. Select explicit nape parts, never arbitrary player parts.
+-- Local resizing does not establish a server-authoritative hitbox.
+local Workspace=game:GetService("Workspace")
+local farm=Config["Farm"]
+local target, originalSize, appliedSize
+local root, attachment, align, orient
+local nextM1=0
+local function releaseTarget()
+    if target and target.Parent and originalSize then
+        pcall(function()
+            if target.Size==appliedSize then target.Size=originalSize end
+        end)
+    end
+    target,originalSize,appliedSize=nil,nil,nil
+    localCombat.Target="N/A"
+    localCombat.Hitbox="None"
+end
+local function releaseFlight()
+    if orient and orient.Parent then orient:Destroy() end
+    if align and align.Parent then align:Destroy() end
+    if attachment and attachment.Parent then attachment:Destroy() end
+    root,attachment,align,orient=nil,nil,nil,nil
+    localCombat.Flight="Idle"
+end
+cleanupCombat=function() releaseTarget();releaseFlight() end
+local function isTitanNape(part)
+    if not part:IsA("BasePart") then return false end
+    local n=normalize(part.Name)
+    if n~="nape" and n~="napehitbox" and n~="napehitboxpart" and n~="titannape" and n~="neckhitbox" then return false end
+    local ancestor=part.Parent
+    local titan=false
+    while ancestor and ancestor~=Workspace do
+        if ancestor:IsA("Model") then
+            if Players:GetPlayerFromCharacter(ancestor) then return false end
+            local hum=ancestor:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health<=0 then return false end
+        end
+        if normalize(ancestor.Name):find("titan",1,true) then titan=true end
+        ancestor=ancestor.Parent
+    end
+    return titan
+end
+local function nearestNape(position)
+    local best,bestDistance=nil,math.huge
+    for _,obj in ipairs(Workspace:GetDescendants()) do
+        if isTitanNape(obj) then
+            local d=(obj.Position-position).Magnitude
+            if d<bestDistance then best,bestDistance=obj,d end
+        end
+    end
+    return best
+end
+local function setTarget(part)
+    if part==target then return end
+    releaseTarget()
+    if not part then return end
+    target=part
+    originalSize=part.Size
+    local ok=pcall(function()
+        part.Size=originalSize*math.clamp(farm["Nape Scale"],1,3)
+        appliedSize=part.Size
+    end)
+    localCombat.Target=part:GetFullName()
+    localCombat.Hitbox=ok and "Local x"..tostring(farm["Nape Scale"]) or "Rejected"
+end
+local function ensureFlight(hrp)
+    if root==hrp and align and align.Parent then return end
+    releaseFlight()
+    root=hrp
+    attachment=Instance.new("Attachment");attachment.Name="AOTRLocalFlight";attachment.Parent=hrp
+    align=Instance.new("AlignPosition");align.Name="AOTRLocalHover";align.Mode=Enum.PositionAlignmentMode.OneAttachment
+    align.Attachment0=attachment;align.Position=hrp.Position;align.ApplyAtCenterOfMass=true
+    align.MaxForce=math.max(50000,hrp.AssemblyMass*Workspace.Gravity*6)
+    align.MaxVelocity=farm["Flight Speed"];align.Responsiveness=12;align.Parent=hrp
+    orient=Instance.new("AlignOrientation");orient.Mode=Enum.OrientationAlignmentMode.OneAttachment
+    orient.Attachment0=attachment;orient.MaxTorque=50000;orient.Responsiveness=12;orient.Parent=hrp
+end
+local function m1(character)
+    local tool=character:FindFirstChildOfClass("Tool")
+    if tool and tool.Enabled then
+        local ok=pcall(function() tool:Activate() end)
+        if ok then
+            localCombat.M1+=1;localCombat.Input="Tool:Activate"
+            task.delay(0.08,function() if tool.Parent==character then pcall(function() tool:Deactivate() end) end end)
+            return
+        end
+    end
+    -- Optional executor input function; availability varies by client.
+    if type(mouse1click)=="function" then
+        local ok=pcall(mouse1click)
+        if ok then localCombat.M1+=1;localCombat.Input="mouse1click";return end
+    end
+    localCombat.Input="No compatible input"
+end
+task.spawn(function()
+    local nextScan=0
+    while alive and gui.Parent do
+        local ok,err=pcall(function()
+            if game.PlaceId~=13379208636 then cleanupCombat();localCombat.Status="Place not configured";return end
+            if not Config["Auto Farm"] or not farm["Local Flight"] or running then
+                cleanupCombat();localCombat.Status=running and "Adapter running" or "Disabled";return
+            end
+            local character=player.Character
+            local hrp=character and character:FindFirstChild("HumanoidRootPart")
+            local hum=character and character:FindFirstChildOfClass("Humanoid")
+            if not hrp or not hum or hum.Health<=0 then
+                cleanupCombat();localCombat.Status="Waiting for character";return
+            end
+            local now=os.clock()
+            if target and (not target:IsDescendantOf(Workspace) or not isTitanNape(target)) then releaseTarget() end
+            if not target and now>=nextScan then nextScan=now+1;setTarget(nearestNape(hrp.Position)) end
+            if not target then releaseFlight();localCombat.Status="No named Titan nape found";return end
+            ensureFlight(hrp)
+            -- A nape's orientation may differ between rigs; choose its positive Z offset.
+            local hover=target.CFrame:PointToWorldSpace(Vector3.new(0,farm["Hover Height"],farm["Hover Distance"]))
+            align.Position=hover
+            if (target.Position-hrp.Position).Magnitude>0.1 then orient.CFrame=CFrame.lookAt(hrp.Position,target.Position) end
+            localCombat.Flight="Tracking";localCombat.Status="Local flight / M1 test"
+            if (hrp.Position-hover).Magnitude<=6 and now>=nextM1 then
+                nextM1=now+math.max(0.5,farm["Attack Interval"]);m1(character)
+            end
+        end)
+        if not ok then cleanupCombat();localCombat.Status="Local error: "..tostring(err) end
+        task.wait(0.1)
+    end
+    cleanupCombat()
 end)
